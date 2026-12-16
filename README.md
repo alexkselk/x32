@@ -2,7 +2,7 @@
 
 Учебный симулятор цифрового микшера для браузера на JavaScript. Функциональные процедуры ориентированы на полноразмерную X32; визуальный интерфейс самостоятельный.
 
-**Текущий этап: 06 — Mix Bus / Matrix.** Коммутация Input Signals, индивидуальных источников, Analog/Aux/P16/XLR и Card/AES50, 16 моно Mix Bus, stereo Main LR и реальное виртуальное прослушивание. Обработка HA/Trim, HPF, Gate, EQ и Compressor/Expander работает в реальном аудиотракте. Matrix и Main C реально маршрутизируются; FX/Solo/Monitor и DCA gain ещё не завершены.
+**Текущий этап: 07 — FX Rack.** Коммутация Input Signals, индивидуальных источников, Analog/Aux/P16/XLR и Card/AES50, 16 моно Mix Bus, stereo Main LR и реальное виртуальное прослушивание. Обработка HA/Trim, HPF, Gate, EQ и Compressor/Expander работает в реальном аудиотракте. Matrix и Main C реально маршрутизируются; FX1–4 поддерживают Hall Reverb и Stereo Delay с реальными возвратами. Insert, остальные FX, Solo/Monitor и DCA gain ещё не завершены.
 
 ## Запуск в браузере
 
@@ -39,6 +39,16 @@ python3 -m http.server 8000 --bind 127.0.0.1
 ## Mix Bus и Matrix
 
 В демо выберите вход через SELECT, откройте SENDS, поднимите посыл в Bus 1, включите правый банк Bus 1–8 и поднимите мастер Bus 1. В «Слушать» выберите Bus 1 — сигнал слышен без виртуального XLR patch. Выберите Bus 1 через SELECT и SENDS, поднимите Matrix 1 send, переключите правый банк Matrix / Main C, поднимите Matrix 1 master, выберите Matrix 1 в «Слушать». Для Main C используйте вкладку MAIN исходного канала, Mono Assign/Level и отдельный мастер Main C. SUB включает unity post-fader назначение. SOF управляет теми же посылами вертикальными фейдерами. При SELECT Matrix вкладка FEEDS показывает только входящие посылы Bus/Main → Matrix. Matrix не отправляет сигнал в Mix Bus, Main или другую Matrix; её выход назначается через Routing.
+
+## FX Rack
+
+1. Запустите «Демо-группа», выберите SELECT CH 2 (Snare) и вкладку FX RACK.
+2. Выберите FX 1, Hall Reverb (или Stereo Delay), Input L/R Bus 13 (по умолчанию).
+3. Нажмите «Подготовить посыл SELECT → FX»: настраивается post-fader посыл −10 dB, Bus master 0 dB, возвраты −8 dB, Pan L/R и Main LR Assign. Банк Aux / USB / FX открывается автоматически.
+4. Регулируйте реальные FX 1 L / R фейдеры, MUTE и параметры эффекта. IN/WET метры — реальный сигнал до/после эффекта. Сухой источник остаётся в Main LR.
+5. Для ручной настройки: SENDS → Mix Bus → Bus master → назначить входы слота → FX Return L/R. Off даёт тишину на wet-выходе; петли обратной связи между шинами и FX запрещены.
+
+FX5–8 (Insert) и другие модели FX пока недоступны. Алгоритмы учебные, а не измеренная копия аппаратного DSP.
 
 ## Эксперимент с маршрутизацией
 
@@ -83,5 +93,6 @@ Console State неизменяем извне, audio подписан на ко�
 - [Этап 04b — Mixer Surface](docs/architecture/04b-fader-surface.md)
 - [Этап 05 — Channel Processing](docs/architecture/05-channel-processing.md)
 - [Этап 06 — Mix Bus / Matrix](docs/architecture/06-mix-bus-matrix.md)
+- [Этап 07 — FX Rack](docs/architecture/07-fx-rack.md)
 
-Профиль x32-fullsize-development версии 1 — проектный, firmware не утверждена. Схема проекта v4 поддерживает импорт v1, v2 и v3. Аудиограф не воспроизводит полную X32. Параметры, диапазоны и начальные значения не следует интерпретировать как заводские характеристики. Отключённые уровни представлены строкой "-inf".
+Профиль x32-fullsize-development версии 1 — проектный, firmware не утверждена. Схема проекта v5 поддерживает импорт v1–v4. Аудиограф не воспроизводит полную X32. Параметры, диапазоны и начальные значения не следует интерпретировать как заводские характеристики. Отключённые уровни представлены строкой "-inf".

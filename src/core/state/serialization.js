@@ -28,6 +28,7 @@ export function deserializeState(json) {
   if(value?.schemaVersion===1) value=migrateV1(value);
   if(value?.schemaVersion===2) value=migrateV2(value);
   if(value?.schemaVersion===3) value=migrateV3(value);
+  if(value?.schemaVersion===4) value=migrateV4(value);
   return requireValid(value);
 }
 
@@ -79,4 +80,15 @@ function migrateV3(value){
     for(const send of Object.values(sends))if(send?.type==='send'&&send.parameters&&Object.getPrototypeOf(send.parameters)===Object.prototype&&!Object.hasOwn(send.parameters,'send.subgroupAssigned'))send.parameters['send.subgroupAssigned']=false;
   }
   return {...value,schemaVersion:4};
+}
+
+function migrateV4(value){
+  const fx=value.console?.fx,routes=value.console?.routing?.fxInputRoutes;
+  for(let i=1;i<=4;i++){
+    const id='fx:0'+i;
+    if(fx?.[id]&&Object.getPrototypeOf(fx[id])===Object.prototype&&!Object.hasOwn(fx[id],'parameters'))
+      fx[id].parameters=makeParameters('fx');
+    if(typeof routes?.[id]==='string')routes[id]={L:routes[id],R:routes[id]};
+  }
+  return {...value,schemaVersion:5};
 }

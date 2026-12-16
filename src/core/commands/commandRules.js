@@ -61,7 +61,7 @@ function updateParameter(state, command) {
   const entity = { ...target.entity, parameters: { ...target.entity.parameters, [command.parameterId]: command.value } };
   const console = { ...state.console, [collection]: { ...state.console[collection], [command.targetId]: entity } };
   const next={...state,console};
-  if (['send.levelDb','send.subgroupAssigned'].includes(command.parameterId)) {
+  if (['send.levelDb','send.subgroupAssigned','fx.algorithm'].includes(command.parameterId)) {
     const cycle=findRoutingCycle(next);
     if(cycle)return fail('ROUTING_CYCLE',cycle.join(' → '));
   }

@@ -68,7 +68,7 @@ test('ST-004: baseline routing from chapter 13, virtual USB separate from card',
   assert.deepEqual(c.routing.outputAssignments['out:16'],{sourceId:'main:LR',component:'R',tap:'post-fader',delayMs:0,delayEnabled:false});
   assert.equal(c.routing.xlrPatch['port:xlr-out:15'],'out:15');
   assert.equal(c.routing.xlrPatch['port:xlr-out:16'],'out:16');
-  assert.equal(c.routing.fxInputRoutes['fx:04'],'bus:16');
+  assert.deepEqual(c.routing.fxInputRoutes['fx:04'],{L:'bus:16',R:'bus:16'});
   assert.equal(c.monitoring.sourceId,'main:LR');
 });
 test('ST-005: reassigning source in a candidate snapshot preserves channel ID and independent HA/trim', () => {

@@ -11,5 +11,5 @@ export const PROFILE = Object.freeze({
     main: 2, dca: 8, fx: 8, muteGroup: 6,
   }),
 });
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 export const NEG_INF = '-inf';

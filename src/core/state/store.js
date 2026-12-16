@@ -24,7 +24,7 @@ function summarize(command) {
   }
   if (out.type==='routing.commit' && command.value && typeof command.value==='object') {
     const route={};
-    for (const k of ['sourceId','component','tap','delayMs','delayEnabled']) {
+    for (const k of ['sourceId','component','tap','delayMs','delayEnabled','L','R']) {
       if(!Object.hasOwn(command.value,k))continue;
       const v=command.value[k];
       if(typeof v==='string')route[k]=v.slice(0,128);

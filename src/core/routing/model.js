@@ -9,6 +9,9 @@ export const DIGITAL_BLOCKS = Object.freeze([...INPUT_BLOCKS,'out:01','out:09','
 export const XLR_BLOCKS = Object.freeze(seq(4,i=>`out:${pad(1+4*(i-1))}`));
 export const AUX_REMAP = Object.freeze(['port:aux-in:01','port:local-in:01','port:card-in:01','port:aes50-a-in:01','port:aes50-b-in:01']);
 export const OUTPUT_TAPS = Object.freeze(['input','pre-eq','pre-fader','post-fader']);
+export const FX_INPUT_SOURCES = Object.freeze(['off',...CHANNELS.filter(c=>c.type==='bus').map(c=>c.id)]);
+export const validFxInputRoute = value => value && Object.getPrototypeOf(value)===Object.prototype &&
+  Object.keys(value).length===2 && ['L','R'].every(side=>Object.hasOwn(value,side)&&FX_INPUT_SOURCES.includes(value[side]));
 export const INPUT_SIGNALS = Object.freeze(seq(32,i=>`signal:${pad(i)}`));
 export const AUX_SIGNALS = Object.freeze(seq(4,i=>`aux-signal:${pad(i)}`));
 export const AUX_OUT_IDS = Object.freeze([...seq(6,i=>`port:aux-out:${pad(i)}`),'port:aes-ebu-out:01','port:aes-ebu-out:02']);
@@ -35,7 +38,7 @@ export function initialRouting() {
     p16Assignments:Object.fromEntries(P16_IDS.map(id=>[id,assignment()])),
     xlrPatch:Object.fromEntries(ANALOG_OUT_IDS.map((id,i)=>[`port:xlr-out:${pad(i+1)}`,id])),
     digitalBlocks:Object.fromEntries(Object.entries(DIGITAL_FAMILIES).map(([family,count])=>[family,Object.fromEntries(blockKeys(count).map((n,i)=>[n,INPUT_BLOCKS[(family==='card-out'?4:family==='aes50-a-out'?8:14)+i]]))])),
-    fxInputRoutes:Object.fromEntries(seq(4,i=>[`fx:${pad(i)}`,`bus:${pad(i+12)}`])),
+    fxInputRoutes:Object.fromEntries(seq(4,i=>[`fx:${pad(i)}`,{L:`bus:${pad(i+12)}`,R:`bus:${pad(i+12)}`}])),
   };
 }
 export function resolveInputSignal(routing,id) {
@@ -71,6 +74,12 @@ export function findRoutingCycle(state){
   const link=(a,b)=>{if(!edges.has(a))edges.set(a,[]);edges.get(a).push(b);};
   for(const [id,a] of Object.entries(state.console.routing.inputSources))if(channels.get(a.sourceId)?.type==='bus')link(a.sourceId,id);
   for(const s of Object.values(state.console.sends))if(s.parameters['send.levelDb']!=='-inf'||s.parameters['send.subgroupAssigned'])link(s.sourceId,s.destinationId);
+  // A slot's active algorithm reserves each wet path even if its side is muted.
+  // Turning an effect on is itself cycle-checked; OFF has no wet path.
+  for(const [id,route] of Object.entries(state.console.routing.fxInputRoutes)){
+    if(state.console.fx[id]?.parameters?.['fx.algorithm']==='off')continue;
+    for(const side of ['L','R'])if(route[side]!=='off')link(route[side],`fxret:${id.split(':')[1]}:${side}`);
+  }
   const done=new Set(),active=new Set(),stack=[];
   function visit(id){
     if(active.has(id))return [...stack.slice(stack.indexOf(id)),id];
@@ -97,6 +106,8 @@ export function applyRoute(state,kind,targetId,value){
   if(kind==='input-block'&&Object.hasOwn(r.inputBlocks,targetId)&&INPUT_BLOCKS.includes(value))update('inputBlocks',targetId,value);
   else if(kind==='aux-remap'&&targetId==='aux'&&AUX_REMAP.includes(value)){routing.auxRemap=value;path=['console','routing','auxRemap'];}
   else if(kind==='channel-source'&&Object.hasOwn(r.inputSources,targetId)&&validChannelSource(targetId,value)&&channels.get(targetId)?.type!=='fxReturn')update('inputSources',targetId,{...value});
+  else if(kind==='fx-input'&&Object.hasOwn(r.fxInputRoutes,targetId)&&validFxInputRoute(value))
+    update('fxInputRoutes',targetId,{...value});
   else if(['analog','aux','p16'].includes(kind)){
     const key={analog:'outputAssignments',aux:'auxAssignments',p16:'p16Assignments'}[kind];
     if(!Object.hasOwn(r[key],targetId)||!validAssignment(value,kind==='analog'))return reject('Invalid output assignment');

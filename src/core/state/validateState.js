@@ -1,4 +1,4 @@
-import { validChannelSource, validAssignment, INPUT_BLOCKS, AUX_REMAP, DIGITAL_BLOCKS, findRoutingCycle } from '../routing/model.js';
+import { validChannelSource, validAssignment, INPUT_BLOCKS, AUX_REMAP, DIGITAL_BLOCKS, findRoutingCycle, validFxInputRoute } from '../routing/model.js';
 import { createInitialState } from './initialState.js';
 import { CHANNELS, SOURCE_TYPES, BANKS } from '../registry/entities.js';
 import { findParameter, isParameterValue } from '../registry/parameters.js';
@@ -56,6 +56,10 @@ export function validateState(state) {
     if (label === 'console.solo.activeChannelIds') {
       if (!memberArray(value, new Set([...allChannels, ...Object.keys(expected.console.dcaGroups)])))
         fail(label, 'invalid or duplicate solo target');
+      return;
+    }
+    if (parent === 'fxInputRoutes') {
+      if (!validFxInputRoute(value)) fail(label,'FX input must be two Mix Bus sources or Off');
       return;
     }
     if (parent === 'inputSources') {

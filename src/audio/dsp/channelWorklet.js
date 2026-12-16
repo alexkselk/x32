@@ -1,8 +1,9 @@
-import { createStage } from './channelDSP.js?v=06';
+import { createStage } from './channelDSP.js?v=07';
+import { createFxStage } from './fxDSP.js?v=07';
 class ChannelStage extends AudioWorkletProcessor {
   constructor(options){
     super();const {kind,config}=options.processorOptions;
-    this.stage=createStage(kind,sampleRate,config);this.kind=kind;this.blocks=0;
+    this.stage=kind==='fx'?createFxStage(sampleRate,config):createStage(kind,sampleRate,config);this.kind=kind;this.blocks=0;
     this.port.onmessage=e=>{if(e.data?.dispose)this.disposed=true;else this.stage.configure(e.data);};
   }
   process(inputs,outputs){

@@ -228,3 +228,25 @@ header p{font-size:12px}
 .send-actions button{font-size:10px;min-height:27px;padding:3px 6px;background:#29353c;color:#c8d6db;border:1px solid #475960;border-radius:3px}
 .send-mute[aria-pressed=true]{background:#923f3c;color:white;border-color:#c87770}.send-sub[aria-pressed=true]{background:#7d6030;color:#ffe1a0;border-color:#c8aa60}
 @media(max-width:850px){.send-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.surface-listen{margin-left:0}}
+
+.fx-rack{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin-bottom:8px}
+.fx-slot{font-size:11px;min-height:36px;padding:4px 5px;color:#cad9df;background:#17262e;border:1px solid #43545d;border-radius:4px}
+.fx-slot[aria-pressed=true]{color:#e1fff2;border-color:#83c0a9;background:#28483d}
+.fx-slot:disabled{opacity:.52}
+.fx-header,.fx-route,.fx-footer{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.fx-header{justify-content:space-between;margin-bottom:8px}
+.fx-algorithm,.fx-route-label{font-size:11px;color:#afc3cd}
+.fx-header select{font-size:12px;padding:5px 8px;min-height:30px}
+.fx-header button,.fx-footer button{font-size:11px;min-height:30px;padding:5px 8px}
+.fx-meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:7px}
+.fx-meter-side{display:flex;align-items:center;gap:8px;padding:5px 8px;background:#111b20;border:1px solid #394b53;border-radius:4px}
+.fx-meter-label{flex:1;min-width:0;font-size:10px;color:#cbd6db;display:flex;flex-direction:column;gap:2px}
+.fx-meter{width:100%;height:8px}
+.fx-meter-side button{font-size:10px;padding:5px;background:#29353c;border-radius:4px;border:1px solid #475960}
+.fx-controls{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:7px}
+.fx-controls[hidden],.fx-controls [hidden]{display:none}
+.fx-footer{align-items:center}
+.fx-hint,.fx-message{font-size:11px;color:#afc3cd;margin:0}
+.fx-message:not(:empty){margin-top:5px}
+.fx-message[data-error=true]{color:#ff9b94}
+@media(max-width:850px){.fx-rack{grid-template-columns:repeat(4,minmax(0,1fr))}.fx-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -89,6 +89,15 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     assert.match(map.get('sof-mode').textContent,/Обратных посылов нет/);
     map.get('channel').value='bus:01';await map.get('channel').emit('change');
     assert.equal(map.get('processing-tabs').children[4].textContent,'SENDS');
+    map.get('channel').value='in:02';await map.get('channel').emit('change');
+    await map.get('processing-tabs').children[6].emit('click');
+    const fx=map.get('processing-pages').children[6];
+    assert.equal(fx.children[0].children.length,8);
+    await fx.children[4].children[0].emit('click'); // prepare FX example
+    assert.equal(map.get('left-bank').value,'aux-usb-fx');
+    assert.match(fx.children[0].children[0].textContent,/Hall Reverb/);
+    assert.equal(map.get('left-strips').children[8].children[6].textContent,'-8 dB');
+
 
   } finally { if(old===undefined)delete globalThis.document;else globalThis.document=old; }
 });

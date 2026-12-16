@@ -20,7 +20,7 @@ export function createInitialState() {
       sends: toRecord(SENDS, entity),
       dcaGroups: toRecord(DCA_GROUPS, (item) => ({ ...entity(item), memberIds: [] })),
       muteGroups: toRecord(MUTE_GROUPS, (item) => ({ ...entity(item), memberIds: [] })),
-      fx: toRecord(FX_SLOTS),
+      fx: toRecord(FX_SLOTS, (slot) => slot.id <= "fx:04" ? entity(slot) : {...slot}),
       routing: initialRouting(),
       monitoring: { sourceId: 'main:LR' },
       solo: { activeChannelIds: [] },

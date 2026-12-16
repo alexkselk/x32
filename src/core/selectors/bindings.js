@@ -21,7 +21,7 @@ const rightLayers = Object.freeze({
 const sourceIds = new Set(ids(SOURCES));
 const busIds = new Set(ids(BUSES));
 const matrixIds=new Set(ids(MATRICES)),matrixSourceIds=new Set(ids(MATRIX_SOURCES));
-const targetCollections = ['channels', 'headAmps', 'sends', 'dcaGroups', 'muteGroups'];
+const targetCollections = ['channels', 'headAmps', 'sends', 'dcaGroups', 'muteGroups', 'fx'];
 
 export function resolveTarget(state, targetId) {
   if (typeof targetId !== 'string') return null;
@@ -37,7 +37,7 @@ export function selectParameter(state, targetId, parameterId) {
   const target = resolveTarget(state, targetId);
   const definition = findParameter(parameterId);
   if (!target || !definition || !definition.targetTypes.includes(target.entity.type)
-      || !Object.hasOwn(target.entity.parameters, parameterId)) return null;
+      || !Object.hasOwn(target.entity.parameters ?? {}, parameterId)) return null;
   return { targetId, parameterId, value: target.entity.parameters[parameterId],
     definition, revision: state.revision };
 }

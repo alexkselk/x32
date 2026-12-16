@@ -106,7 +106,7 @@ test('RT-011: legacy schema-1 snapshot migration preserves explicit routes and l
   prior.inputSources['in:02']={sourceId:'port:card-in:05',component:'mono'};
   s.schemaVersion=1;s.console.routing=prior;s.console.channels['in:02'].parameters['channel.faderDb']=-4;
   const restored=deserializeState(JSON.stringify(s));
-  assert.equal(restored.schemaVersion,4);assert.equal(restored.console.routing.inputSources['in:01'].sourceId,'signal:01');
+  assert.equal(restored.schemaVersion,5);assert.equal(restored.console.routing.inputSources['in:01'].sourceId,'signal:01');
   assert.equal(resolveChannelSource(restored,'in:02').sourceId,'port:card-in:05');
   assert.equal(restored.console.channels['in:02'].parameters['channel.faderDb'],-4);
   prior.outputAssignments['out:01'].foo=1;assert.throws(()=>deserializeState(JSON.stringify(s)));

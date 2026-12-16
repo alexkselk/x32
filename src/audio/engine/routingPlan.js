@@ -1,3 +1,4 @@
+import { fxConfig } from '../dsp/fxDSP.js';
 import { stageConfig } from '../dsp/channelDSP.js';
 import { surfaceChannelIds,surfaceMeterId } from '../../core/selectors/surface.js';
 import { SOURCE_MODES, sourcePortsFor } from '../sources/virtualSources.js';
@@ -52,9 +53,21 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
     link(last,pre(id,component));link(pre(id,component),post(id,component),volume(id)*mute(id));
   }
   for(const ch of monoSources)processChannel(ch);
+  const fxMeters={};
+  for(const [id,route] of Object.entries(r.fxInputRoutes)){
+    const p=c.fx[id].parameters;
+    for(const side of ['L','R']){
+      const input=id+'/'+side+'/in',wet=id+'/'+side+'/wet',source=route[side],config=fxConfig(p,side);
+      node(input);node(wet);
+      link(source==='off'?'off':post(source),input);
+      if(config.enabled){stage(wet,'fx',config);link(input,wet);}
+      // Inactive slot: no wet signal, no dry bypass, and no feedback path.
+      if(surfaceMeters){fxMeters['fx-in:'+id+':'+side]=input;fxMeters['fx-out:'+id+':'+side]=wet;}
+    }
+  }
   for(const ch of inputs){
     const a=resolveChannelSource(state,ch.id);
-    const from=a.sourceId.startsWith('bus:')?post(a.sourceId):a.sourceId.startsWith('fx:')?'off':a.sourceId;
+    const from=a.sourceId.startsWith('bus:')?post(a.sourceId):a.sourceId.startsWith('fx:')?a.sourceId+'/'+a.component+'/wet':a.sourceId;
     link(from,raw(ch.id));
   }
   const sendMeters={};
@@ -109,7 +122,7 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
     [TAP_IDS.main]:post('main:LR','L'),
   };
   if(surfaceMeters){
-    Object.assign(meters,sendMeters);
+    Object.assign(meters,sendMeters,fxMeters);
     for(const id of surfaceChannelIds(state))meters[surfaceMeterId(id)]=post(id);
     for(const side of ['L','R'])meters[surfaceMeterId('main:LR',side)]=post('main:LR',side);
   }
