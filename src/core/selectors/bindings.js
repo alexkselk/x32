@@ -59,6 +59,7 @@ export function getControlBinding(state, controlId) {
   if (controlId === 'main') return bind(state, controlId, 'main:LR', 'channel.faderDb');
   if (controlId === 'selected:level') return bind(state, controlId, selected, 'channel.faderDb');
   if (controlId === 'selected:mute') return bind(state, controlId, selected, 'channel.muted');
+  if (controlId === 'selected:main-assign') return bind(state, controlId, selected, 'channel.mainAssign');
   if (controlId === 'selected:trim') return bind(state, controlId, selected, 'channel.trimDb');
   if (controlId === 'selected:ha-gain') {
     const source = state.console.routing.inputSources[selected];

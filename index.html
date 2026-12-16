@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>X32 Training Simulator — Command Engine</title>
+  <title>X32 Training Simulator — Audio Engine</title>
   <link rel="stylesheet" href="./src/app/styles.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
     <header>
       <div>
         <h1>X32 Training Simulator</h1>
-        <p>Этап 02 · Диагностика управления консолью</p>
+        <p>Этап 03 · Звуковой тракт CH1 → Main LR</p>
       </div>
       <div class="revision"><span>Ревизия</span><strong id="revision">0</strong></div>
     </header>
@@ -21,6 +21,34 @@
       <div><strong id="send-count">—</strong><span>Посылы</span></div>
       <div><strong id="dca-count">—</strong><span>DCA</span></div>
       <div><strong id="fx-count">—</strong><span>FX слоты</span></div>
+    </section>
+    <section class="panel audio-panel" aria-labelledby="audio-heading">
+      <div class="audio-header">
+        <h2 id="audio-heading">Тестовый аудиотракт</h2>
+        <span id="audio-state" class="audio-state" role="status">Не запущен</span>
+      </div>
+      <p class="hint">Синус 1 кГц, Local 1 → CH1 → Main LR → браузер. Начните с малой громкости устройства. Остальные маршруты пока не озвучены.</p>
+      <div class="audio-actions">
+        <button id="audio-prepare" type="button" class="secondary">Подготовить CH1 → Main (0 дБ)</button>
+        <button id="audio-start" type="button">Запустить звук</button>
+        <button id="audio-stop" type="button" class="secondary" disabled>Стоп</button>
+      </div>
+      <label class="volume-label">Громкость прослушивания (ограничена движком)
+        <input id="audio-volume" type="range" min="0" max="100" step="1" value="20">
+        <span id="audio-volume-value">20%</span>
+      </label>
+      <div class="meter-grid" id="audio-meters">
+        <div><h3>CH1 · Pre</h3><meter id="meter-input" min="0" max="1" value="0"></meter><p id="reading-input">—</p></div>
+        <div><h3>CH1 · Post</h3><meter id="meter-channel" min="0" max="1" value="0"></meter><p id="reading-channel">—</p></div>
+        <div><h3>Main LR · Post</h3><meter id="meter-main" min="0" max="1" value="0"></meter><p id="reading-main">—</p></div>
+        <div><h3>Выход браузера</h3><meter id="meter-output" min="0" max="1" value="0"></meter><p id="reading-output">—</p></div>
+      </div>
+      <p class="hint" id="audio-telemetry">Измерения появятся при работающем AudioContext.</p>
+      <div class="audio-offline">
+        <button id="audio-offline-test" type="button" class="secondary">Проверить DSP без звука</button>
+        <p id="audio-offline-result" role="status"></p>
+        <ul id="audio-offline-details"></ul>
+      </div>
     </section>
     <section class="panel">
       <h2>Контекст управления</h2>
@@ -60,7 +88,7 @@
         </table>
       </div>
     </section>
-    <footer>Профиль разработки, не заводская конфигурация X32. На этом этапе аудио не воспроизводится; значения являются состоянием модели, а не показаниями звукового тракта.</footer>
+    <footer>Профиль разработки, не заводская конфигурация X32. Аудиограф ограничен тестовым трактом CH1 → Main LR; остальная модель и органы управления не означают полную симуляцию DSP.</footer>
     <noscript>Для работы модели включите JavaScript.</noscript>
   </main>
   <script type="module" src="./src/app/main.js"></script>

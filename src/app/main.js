@@ -2,6 +2,7 @@ import { createConsoleStore, serializeState } from '../core/state/index.js';
 import { CHANNELS, BANKS, pad } from '../core/registry/entities.js';
 import { deriveSofMode, getBankBindings, getControlBinding } from '../core/selectors/index.js';
 import { MAX_SNAPSHOT_CHARS } from '../core/commands/index.js';
+import { mountAudioPanel } from './audioPanel.js';
 
 const store = createConsoleStore();
 const $ = (id) => document.getElementById(id);
@@ -12,6 +13,7 @@ const bankNames = {
 };
 const controlLabels = [
   ['selected:level','SELECT · Level'], ['selected:mute','SELECT · Mute'],
+  ['selected:main-assign','SELECT · Main Assign'],
   ['selected:trim','SELECT · Trim'], ['selected:ha-gain','SELECT · HA Gain'], ['main','Main LR'],
   ...Array.from({length:16},(_,i)=>[`left:${pad(i+1)}`,`Left ${i+1}`]),
   ...Array.from({length:8},(_,i)=>[`right:${pad(i+1)}`,`Right ${i+1}`]),
@@ -135,4 +137,5 @@ $('import').addEventListener('change',async()=>{
 });
 store.subscribe(render);
 render(store.getState());
-status('Модель и Command Engine готовы. Аудио отключено.');
+status('Модель и Command Engine готовы.');
+mountAudioPanel(store);

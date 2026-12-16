@@ -1,9 +1,13 @@
 {
   "name": "x32-training-simulator",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Browser-only educational digital mixer simulator — stage 02",
-  "engines": { "node": ">=22" },
-  "scripts": { "test": "node --test" }
+  "description": "Browser-only educational digital mixer simulator \u2014 stage 03",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
 }

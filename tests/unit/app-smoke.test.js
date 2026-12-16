@@ -35,5 +35,11 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     assert.equal(map.get('revision').textContent,'2');
     assert.equal(map.get('left-strips').children[0].textContent,'in:17');
     assert.equal(map.get('events').children[0].children[1].textContent,'bank.select');
+    assert.equal(map.get('audio-start').disabled,true); // no native AudioContext in Node
+    assert.equal(map.get('audio-state').textContent,'Не запущен');
+    await map.get('audio-prepare').emit('click');
+    assert.equal(map.get('revision').textContent,'5');
+    assert.equal(map.get('value').value,'0');
+    assert.equal(map.get('reading-main').textContent,'Нет измерения');
   } finally { if(old===undefined)delete globalThis.document;else globalThis.document=old; }
 });
