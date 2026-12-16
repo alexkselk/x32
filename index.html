@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>X32 Training Simulator — Routing Engine</title>
-  <link rel="stylesheet" href="./src/app/styles.css">
+  <link rel="stylesheet" href="./src/app/styles.css?v=04.1">
 </head>
 <body>
   <main>
@@ -123,6 +123,39 @@
     <footer>Профиль разработки, не заводская конфигурация X32. Виртуальные порты; FX, Matrix, Main C, Monitor, Talkback, HA/Trim, EQ, Dynamics и DCA gain пока не озвучены. Точки Input/Pre-EQ/Pre-Fader совпадают до реализации DSP.</footer>
     <noscript>Для работы модели включите JavaScript.</noscript>
   </main>
-  <script type="module" src="./src/app/main.js"></script>
+  <script type="importmap">
+{
+  "imports": {
+    "./src/app/audioPanel.js": "./src/app/audioPanel.js?v=04.1",
+    "./src/app/main.js": "./src/app/main.js?v=04.1",
+    "./src/app/routingPanel.js": "./src/app/routingPanel.js?v=04.1",
+    "./src/audio/dsp/levels.js": "./src/audio/dsp/levels.js?v=04.1",
+    "./src/audio/engine/audioEngine.js": "./src/audio/engine/audioEngine.js?v=04.1",
+    "./src/audio/engine/offlineCheck.js": "./src/audio/engine/offlineCheck.js?v=04.1",
+    "./src/audio/engine/routingEngine.js": "./src/audio/engine/routingEngine.js?v=04.1",
+    "./src/audio/engine/routingGraph.js": "./src/audio/engine/routingGraph.js?v=04.1",
+    "./src/audio/engine/routingOffline.js": "./src/audio/engine/routingOffline.js?v=04.1",
+    "./src/audio/engine/routingPlan.js": "./src/audio/engine/routingPlan.js?v=04.1",
+    "./src/audio/engine/testGraph.js": "./src/audio/engine/testGraph.js?v=04.1",
+    "./src/audio/engine/testPath.js": "./src/audio/engine/testPath.js?v=04.1",
+    "./src/audio/index.js": "./src/audio/index.js?v=04.1",
+    "./src/core/commands/commandRules.js": "./src/core/commands/commandRules.js?v=04.1",
+    "./src/core/commands/index.js": "./src/core/commands/index.js?v=04.1",
+    "./src/core/registry/entities.js": "./src/core/registry/entities.js?v=04.1",
+    "./src/core/registry/parameters.js": "./src/core/registry/parameters.js?v=04.1",
+    "./src/core/registry/profile.js": "./src/core/registry/profile.js?v=04.1",
+    "./src/core/routing/model.js": "./src/core/routing/model.js?v=04.1",
+    "./src/core/routing/preview.js": "./src/core/routing/preview.js?v=04.1",
+    "./src/core/selectors/bindings.js": "./src/core/selectors/bindings.js?v=04.1",
+    "./src/core/selectors/index.js": "./src/core/selectors/index.js?v=04.1",
+    "./src/core/state/index.js": "./src/core/state/index.js?v=04.1",
+    "./src/core/state/initialState.js": "./src/core/state/initialState.js?v=04.1",
+    "./src/core/state/serialization.js": "./src/core/state/serialization.js?v=04.1",
+    "./src/core/state/store.js": "./src/core/state/store.js?v=04.1",
+    "./src/core/state/validateState.js": "./src/core/state/validateState.js?v=04.1"
+  }
+}
+  </script>
+  <script type="module" src="./src/app/main.js?v=04.1"></script>
 </body>
 </html>
