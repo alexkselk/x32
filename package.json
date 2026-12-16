@@ -1,0 +1,13 @@
+{
+  "name": "x32-training-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser-based educational digital mixer simulator — stage 01",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test",
+    "build": "node scripts/build.mjs"
+  }
+}

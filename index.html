@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>X32 Training Simulator — этап 01</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101923; color: #e8f0fa; }
+    body { margin: 0; padding: 48px 24px; }
+    main { max-width: 760px; margin: auto; }
+    h1 { font-size: clamp(24px, 5vw, 36px); margin-bottom: 12px; }
+    p { line-height: 1.6; color: #adbed1; }
+    dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    dl div { background: #1d2b3a; padding: 16px; border-radius: 12px; }
+    dt { color: #b6c8dc; font-size: 13px; } dd { margin: 8px 0 0; font-size: 28px; font-weight: 650; }
+    button { font: inherit; padding: 10px 16px; background: #d3f0e2; color: #132d25; border: 0; border-radius: 8px; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    #status { color: #a7efc7; } #status[data-valid="false"] { color: #ffb0a7; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>X32 Training Simulator</h1>
+    <p>Этап 01 · Console State. Диагностика модели, без воспроизведения звука и эмуляции органов управления.</p>
+    <p id="status" role="status">Инициализация…</p>
+    <dl id="counts"></dl>
+    <button id="export" disabled>Скачать снимок состояния (JSON)</button>
+    <p>Профиль разработки, не заводская конфигурация X32.</p>
+    <noscript>Для проверки модели необходимо включить JavaScript.</noscript>
+  </main>
+  <script type="module" src="./src/app/main.js"></script>
+</body>
+</html>
