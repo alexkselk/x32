@@ -81,3 +81,15 @@ button.secondary { background:#263648; color:#e8f0fa; border-color:#42566b; }
 #route-source, #route-target, #test-port, #listen-target { max-width: 100%; }
 #route-delay, #send-level { min-width: 0; width: 100%; }
 #routing-heading { margin-bottom: 1rem; }
+.demo-intro{margin:14px 0 18px;padding:17px;border:1px solid #406052;border-radius:10px;background:#1a302f}
+.demo-intro h3{font-size:16px;color:#dcf4e8}.demo-intro p{font-size:13px}
+.demo-intro .audio-actions{margin:12px 0 0}
+.demo-tracks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0 16px}
+.demo-tracks[hidden]{display:none}
+.demo-strip{min-width:0;background:#111b26;border-radius:8px;padding:10px;display:grid;gap:7px}
+.demo-strip h3{font-size:12px;white-space:normal;margin:0;color:#e8f0fa}
+.demo-strip input[type=range]{padding:0;min-height:20px;accent-color:#93dfbf;border:0;background:transparent}
+.demo-level{font-variant-numeric:tabular-nums;color:#e8f0fa;font-size:12px}
+.demo-mute{font-size:12px;min-height:30px;padding:4px 8px}
+.demo-mute.active{color:#ffd0c8;border-color:#bc695c;background:#512d29}
+@media(max-width:660px){.demo-tracks{grid-template-columns:repeat(2,minmax(0,1fr))}}

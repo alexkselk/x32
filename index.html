@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>X32 Training Simulator — Routing Engine</title>
-  <link rel="stylesheet" href="./src/app/styles.css?v=04.1">
+  <title>X32 Training Simulator — Virtual Soundcheck</title>
+  <link rel="stylesheet" href="./src/app/styles.css?v=04.2">
 </head>
 <body>
   <main>
     <header>
       <div>
         <h1>X32 Training Simulator</h1>
-        <p>Этап 04 · Routing Engine</p>
+        <p>Virtual Soundcheck · Routing Engine</p>
       </div>
       <div class="revision"><span>Ревизия</span><strong id="revision">0</strong></div>
     </header>
@@ -27,8 +27,17 @@
         <h2 id="audio-heading">Виртуальная аудиолаборатория</h2>
         <span id="audio-state" class="audio-state" role="status">Не запущен</span>
       </div>
-      <p class="hint">Синус 1 кГц подаётся только в выбранный виртуальный порт. Прослушивайте Main LR или физический выход. Начните с малой громкости устройства.</p>
+      <div class="demo-intro">
+        <h3>Встроенная демо-группа</h3>
+        <p>Оригинальный синтезированный музыкальный луп, 16 независимых входов Local 1–16. Начните с небольшой громкости устройства.</p>
+        <div class="audio-actions">
+          <button id="audio-demo" type="button">Загрузить демо-микс и играть</button>
+          <button id="audio-restore" type="button" class="secondary" disabled>Вернуть предыдущую сцену</button>
+        </div>
+        <p class="hint" id="demo-status" role="status">Демо загрузит отдельную начальную сцену. Внешние подключения не нужны.</p>
+      </div>
       <div class="context-grid">
+        <label>Источник звука<select id="source-mode"></select></label>
         <label>Тестовый порт<select id="test-port"></select></label>
         <label>Прослушивание<select id="listen-target"></select></label>
       </div>
@@ -41,6 +50,8 @@
         <input id="audio-volume" type="range" min="0" max="100" step="1" value="20">
         <span id="audio-volume-value">20%</span>
       </label>
+      <p class="hint" id="demo-track-info" hidden>Дорожки демо: фейдеры CH1–16 и Mute меняют реальный микс. Имена относятся к стандартному демо-патчу.</p>
+      <div id="demo-tracks" class="demo-tracks" hidden></div>
       <div class="meter-grid" id="audio-meters">
         <div><h3 id="meter-label-input">SELECT · Pre</h3><meter id="meter-input" min="0" max="1" value="0"></meter><p id="reading-input">—</p></div>
         <div><h3 id="meter-label-channel">SELECT · Post</h3><meter id="meter-channel" min="0" max="1" value="0"></meter><p id="reading-channel">—</p></div>
@@ -49,7 +60,7 @@
       </div>
       <p class="hint" id="audio-telemetry">Измерения появятся при работающем AudioContext.</p>
       <div class="audio-offline">
-        <button id="audio-offline-test" type="button" class="secondary">Проверить маршрутизацию без звука</button>
+        <button id="audio-offline-test" type="button" class="secondary">Проверить звук и маршрутизацию без воспроизведения</button>
         <p id="audio-offline-result" role="status"></p>
         <ul id="audio-offline-details"></ul>
       </div>
@@ -126,36 +137,40 @@
   <script type="importmap">
 {
   "imports": {
-    "./src/app/audioPanel.js": "./src/app/audioPanel.js?v=04.1",
-    "./src/app/main.js": "./src/app/main.js?v=04.1",
-    "./src/app/routingPanel.js": "./src/app/routingPanel.js?v=04.1",
-    "./src/audio/dsp/levels.js": "./src/audio/dsp/levels.js?v=04.1",
-    "./src/audio/engine/audioEngine.js": "./src/audio/engine/audioEngine.js?v=04.1",
-    "./src/audio/engine/offlineCheck.js": "./src/audio/engine/offlineCheck.js?v=04.1",
-    "./src/audio/engine/routingEngine.js": "./src/audio/engine/routingEngine.js?v=04.1",
-    "./src/audio/engine/routingGraph.js": "./src/audio/engine/routingGraph.js?v=04.1",
-    "./src/audio/engine/routingOffline.js": "./src/audio/engine/routingOffline.js?v=04.1",
-    "./src/audio/engine/routingPlan.js": "./src/audio/engine/routingPlan.js?v=04.1",
-    "./src/audio/engine/testGraph.js": "./src/audio/engine/testGraph.js?v=04.1",
-    "./src/audio/engine/testPath.js": "./src/audio/engine/testPath.js?v=04.1",
-    "./src/audio/index.js": "./src/audio/index.js?v=04.1",
-    "./src/core/commands/commandRules.js": "./src/core/commands/commandRules.js?v=04.1",
-    "./src/core/commands/index.js": "./src/core/commands/index.js?v=04.1",
-    "./src/core/registry/entities.js": "./src/core/registry/entities.js?v=04.1",
-    "./src/core/registry/parameters.js": "./src/core/registry/parameters.js?v=04.1",
-    "./src/core/registry/profile.js": "./src/core/registry/profile.js?v=04.1",
-    "./src/core/routing/model.js": "./src/core/routing/model.js?v=04.1",
-    "./src/core/routing/preview.js": "./src/core/routing/preview.js?v=04.1",
-    "./src/core/selectors/bindings.js": "./src/core/selectors/bindings.js?v=04.1",
-    "./src/core/selectors/index.js": "./src/core/selectors/index.js?v=04.1",
-    "./src/core/state/index.js": "./src/core/state/index.js?v=04.1",
-    "./src/core/state/initialState.js": "./src/core/state/initialState.js?v=04.1",
-    "./src/core/state/serialization.js": "./src/core/state/serialization.js?v=04.1",
-    "./src/core/state/store.js": "./src/core/state/store.js?v=04.1",
-    "./src/core/state/validateState.js": "./src/core/state/validateState.js?v=04.1"
+    "./src/app/audioPanel.js": "./src/app/audioPanel.js?v=04.2",
+    "./src/app/demoMixer.js": "./src/app/demoMixer.js?v=04.2",
+    "./src/app/main.js": "./src/app/main.js?v=04.2",
+    "./src/app/routingPanel.js": "./src/app/routingPanel.js?v=04.2",
+    "./src/audio/dsp/levels.js": "./src/audio/dsp/levels.js?v=04.2",
+    "./src/audio/engine/audioEngine.js": "./src/audio/engine/audioEngine.js?v=04.2",
+    "./src/audio/engine/offlineCheck.js": "./src/audio/engine/offlineCheck.js?v=04.2",
+    "./src/audio/engine/routingEngine.js": "./src/audio/engine/routingEngine.js?v=04.2",
+    "./src/audio/engine/routingGraph.js": "./src/audio/engine/routingGraph.js?v=04.2",
+    "./src/audio/engine/routingOffline.js": "./src/audio/engine/routingOffline.js?v=04.2",
+    "./src/audio/engine/routingPlan.js": "./src/audio/engine/routingPlan.js?v=04.2",
+    "./src/audio/engine/soundcheckOffline.js": "./src/audio/engine/soundcheckOffline.js?v=04.2",
+    "./src/audio/engine/testGraph.js": "./src/audio/engine/testGraph.js?v=04.2",
+    "./src/audio/engine/testPath.js": "./src/audio/engine/testPath.js?v=04.2",
+    "./src/audio/index.js": "./src/audio/index.js?v=04.2",
+    "./src/audio/sources/demoPreset.js": "./src/audio/sources/demoPreset.js?v=04.2",
+    "./src/audio/sources/virtualSources.js": "./src/audio/sources/virtualSources.js?v=04.2",
+    "./src/core/commands/commandRules.js": "./src/core/commands/commandRules.js?v=04.2",
+    "./src/core/commands/index.js": "./src/core/commands/index.js?v=04.2",
+    "./src/core/registry/entities.js": "./src/core/registry/entities.js?v=04.2",
+    "./src/core/registry/parameters.js": "./src/core/registry/parameters.js?v=04.2",
+    "./src/core/registry/profile.js": "./src/core/registry/profile.js?v=04.2",
+    "./src/core/routing/model.js": "./src/core/routing/model.js?v=04.2",
+    "./src/core/routing/preview.js": "./src/core/routing/preview.js?v=04.2",
+    "./src/core/selectors/bindings.js": "./src/core/selectors/bindings.js?v=04.2",
+    "./src/core/selectors/index.js": "./src/core/selectors/index.js?v=04.2",
+    "./src/core/state/index.js": "./src/core/state/index.js?v=04.2",
+    "./src/core/state/initialState.js": "./src/core/state/initialState.js?v=04.2",
+    "./src/core/state/serialization.js": "./src/core/state/serialization.js?v=04.2",
+    "./src/core/state/store.js": "./src/core/state/store.js?v=04.2",
+    "./src/core/state/validateState.js": "./src/core/state/validateState.js?v=04.2"
   }
 }
   </script>
-  <script type="module" src="./src/app/main.js?v=04.1"></script>
+  <script type="module" src="./src/app/main.js?v=04.2"></script>
 </body>
 </html>

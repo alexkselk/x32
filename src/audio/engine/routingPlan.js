@@ -1,3 +1,4 @@
+import { SOURCE_MODES, sourcePortsFor } from '../sources/virtualSources.js';
 import { CHANNELS, PORTS, pad } from '../../core/registry/entities.js';
 import { resolveChannelSource, digitalSource, findRoutingCycle, inputPorts } from '../../core/routing/model.js';
 import { selectEffectiveMute } from '../../core/selectors/bindings.js';
@@ -6,7 +7,7 @@ import { TAP_IDS } from './testPath.js';
 
 export const ROUTING_SCOPE='routing-stage04';
 export const LISTEN_TARGETS=Object.freeze(['main:LR',...PORTS.filter(p=>p.direction==='output'&&p.signalChannels===1).map(p=>p.id)]);
-export const DEFAULT_ROUTING_OPTIONS=Object.freeze({testPort:'port:local-in:01',listenTarget:'main:LR'});
+export const DEFAULT_ROUTING_OPTIONS=Object.freeze({testPort:'port:local-in:01',listenTarget:'main:LR',sourceMode:'sine'});
 const pre=(id,component='mono')=>`${id}/${component}/pre`;
 const post=(id,component='mono')=>`${id}/${component}/post`;
 const raw=id=>`${id}/raw`;
@@ -15,7 +16,9 @@ const inputs=monoSources.filter(c=>['input','aux','fxReturn'].includes(c.type));
 // The complete logical graph is compiled; browser materializes only upstream nodes
 // of the chosen monitor and meters. All virtual transport ports remain independent.
 export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
-  const {testPort,listenTarget}=options;
+  const {testPort,listenTarget,sourceMode='sine'}=options;
+  if(!SOURCE_MODES.includes(sourceMode))throw new Error('Invalid source mode');
+  const sourcePorts=sourcePortsFor(sourceMode,testPort);
   if(!inputPorts.includes(testPort)||!LISTEN_TARGETS.includes(listenTarget))throw new Error('Invalid virtual test source/monitor');
   const cycle=findRoutingCycle(state);if(cycle)throw new Error('Routing cycle: '+cycle.join(' → '));
   const c=state.console,r=c.routing;
@@ -82,11 +85,11 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
   // only at materialization time? Keep zero edges for smooth parameter changes.
   const incoming=new Map();
   for(const e of edges){if(!incoming.has(e.to))incoming.set(e.to,[]);incoming.get(e.to).push(e);}
-  const keep=new Set([testPort]);
-  function visit(id){if(keep.has(id)&&id!==testPort)return;keep.add(id);for(const e of incoming.get(id)??[])if(!keep.has(e.from))visit(e.from);}
+  const keep=new Set(sourcePorts);
+  function visit(id){if(keep.has(id)&&!sourcePorts.includes(id))return;keep.add(id);for(const e of incoming.get(id)??[])if(!keep.has(e.from))visit(e.from);}
   for(const id of [...Object.values(meters),...output])visit(id);
   const materialNodes=[...nodes.values()].filter(n=>keep.has(n.id));
   const materialEdges=edges.filter(e=>keep.has(e.from)&&keep.has(e.to));
-  return {nodes:materialNodes,edges:materialEdges,meters,output,testPort,listenTarget,
+  return {nodes:materialNodes,edges:materialEdges,meters,output,testPort,listenTarget,sourceMode,sourcePorts,
     totalNodes:nodes.size,totalEdges:edges.length};
 }

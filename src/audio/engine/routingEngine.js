@@ -1,3 +1,4 @@
+import { SOURCE_MODES } from '../sources/virtualSources.js';
 import { createAudioEngine } from './audioEngine.js';
 import { compileRoutingPlan, DEFAULT_ROUTING_OPTIONS, LISTEN_TARGETS, ROUTING_SCOPE } from './routingPlan.js';
 import { createRoutingGraph } from './routingGraph.js';
@@ -9,8 +10,8 @@ export function createRoutingAudioEngine(config){
   return Object.freeze({...engine,getRoutingOptions:()=>({...options}),
     configure(patch){
       const next={...options,...patch};
-      if(!inputPorts.includes(next.testPort)||!LISTEN_TARGETS.includes(next.listenTarget))return false;
-      options={testPort:next.testPort,listenTarget:next.listenTarget};
+      if(!inputPorts.includes(next.testPort)||!LISTEN_TARGETS.includes(next.listenTarget)||!SOURCE_MODES.includes(next.sourceMode))return false;
+      options={testPort:next.testPort,listenTarget:next.listenTarget,sourceMode:next.sourceMode};
       return engine.refreshPlan();
     },
   });

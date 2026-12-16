@@ -1,3 +1,7 @@
+import { runSoundcheckOfflineChecks } from '../audio/engine/soundcheckOffline.js';
+import { createDemoState } from '../audio/sources/demoPreset.js';
+import { serializeState } from '../core/state/serialization.js';
+import { mountDemoMixer } from './demoMixer.js';
 import { inputPorts } from '../core/routing/model.js';
 import { LISTEN_TARGETS } from '../audio/engine/routingPlan.js';
 import { createRoutingAudioEngine, isAudioSupported, runRoutingOfflineChecks, TAP_IDS, DEFAULT_LISTEN_LEVEL } from '../audio/index.js';
@@ -15,13 +19,23 @@ export function mountAudioPanel(store) {
     $(id).value=initial;
     $(id).addEventListener('change',()=>{engine.configure({[id==='test-port'?'testPort':'listenTarget']:$(id).value});refresh();});
   }
-  let frame = null, lastRead = 0, offlineBusy = false;
+  const sourceModes=[['sine','Синус 1 кГц'],['white','Белый шум'],['pink','Розовый шум'],['demo','Демо-группа · Local 1–16']];
+  for(const [value,name] of sourceModes){const o=document.createElement('option');o.value=value;o.textContent=name;$('source-mode').append(o);}
+  $('source-mode').value='sine';
+  $('source-mode').addEventListener('change',()=>{engine.configure({sourceMode:$('source-mode').value});refresh();});
+  mountDemoMixer(store);
+  let frame = null, lastRead = 0, offlineBusy = false, previousScene=null, listenTouched=false;
   const refresh = () => {
     const telemetry = engine.readTelemetry();
     $('audio-state').textContent = statusNames[telemetry.status] ?? telemetry.status;
     $('audio-state').dataset.error = String(telemetry.status === 'fault');
     $('audio-start').disabled = offlineBusy || !isAudioSupported() || ['running','starting'].includes(telemetry.status);
     $('audio-offline-test').disabled = offlineBusy || ['starting','running','suspended'].includes(telemetry.status);
+    $('audio-demo').disabled=offlineBusy||!isAudioSupported()||telemetry.status==='starting';
+    $('audio-restore').disabled=!previousScene||offlineBusy||telemetry.status==='starting';
+    $('test-port').disabled=engine.getRoutingOptions().sourceMode==='demo';
+    $('demo-tracks').hidden=engine.getRoutingOptions().sourceMode!=='demo';
+    $('demo-track-info').hidden=engine.getRoutingOptions().sourceMode!=='demo';
     $('audio-stop').disabled = !['starting','running','suspended'].includes(telemetry.status);
     for (const key of meterKeys) {
       const reading = telemetry.valid ? telemetry.taps[TAP_IDS[key]] : null;
@@ -56,6 +70,31 @@ export function mountAudioPanel(store) {
     if (frame === null && typeof globalThis.requestAnimationFrame === 'function')
       frame = globalThis.requestAnimationFrame(animate);
   }
+  function setListen(value){
+    const accepted=engine.setListeningLevel(value);
+    if(accepted){$('audio-volume').value=String(Math.round(value*100));$('audio-volume-value').textContent=Math.round(value*100)+'%';}
+    return accepted;
+  }
+  $('audio-demo').addEventListener('click',()=>{
+    if(offlineBusy||!isAudioSupported())return;
+    if(!previousScene)previousScene={json:serializeState(store.getState()),options:engine.getRoutingOptions(),level:engine.getStatus().listeningLevel};
+    void engine.stop(); // detaches immediately; no prior signal can leak into the demo
+    const result=store.dispatch({type:'project.restore',actor:'user',json:serializeState(createDemoState()),expectedRevision:store.getState().revision});
+    if(!result.ok){$('demo-status').textContent='Не удалось загрузить демо-сцену: '+result.error.code;refresh();return;}
+    engine.configure({sourceMode:'demo',listenTarget:'main:LR',testPort:'port:local-in:01'});
+    $('source-mode').value='demo';$('listen-target').value='main:LR';$('test-port').value='port:local-in:01';
+    if(!listenTouched)setListen(.7);
+    $('demo-status').textContent='Демо-сцена загружена: музыкальный луп на 16 независимых входах. Предыдущий микс можно вернуть.';
+    const starting=engine.start();refresh();startPolling();void starting.then(()=>{refresh();startPolling();});
+  });
+  $('audio-restore').addEventListener('click',()=>{
+    if(!previousScene)return;
+    void engine.stop();const old=previousScene;
+    const result=store.dispatch({type:'project.restore',actor:'user',json:old.json,expectedRevision:store.getState().revision});
+    if(!result.ok){$('demo-status').textContent='Не удалось восстановить сцену: '+result.error.code;refresh();return;}
+    previousScene=null;engine.configure(old.options);$('source-mode').value=old.options.sourceMode;$('test-port').value=old.options.testPort;$('listen-target').value=old.options.listenTarget;setListen(old.level);
+    $('demo-status').textContent='Предыдущая сцена восстановлена. Звук остановлен.';refresh();
+  });
   $('audio-prepare').addEventListener('click',()=>{
     // Explicit, visible setup action. No auto-modification on audio start.
     for (const [targetId,parameterId,value] of [
@@ -72,8 +111,8 @@ export function mountAudioPanel(store) {
   $('audio-stop').addEventListener('click',async()=>{const stopping=engine.stop();refresh();await stopping;refresh();});
   $('audio-volume').value = String(DEFAULT_LISTEN_LEVEL*100);
   $('audio-volume').addEventListener('input',()=>{
-    const level=Number($('audio-volume').value)/100;
-    if (engine.setListeningLevel(level)) $('audio-volume-value').textContent = `${Math.round(level*100)}%`;
+    listenTouched=true;const level=Number($('audio-volume').value)/100;
+    setListen(level);
     refresh();
   });
   $('audio-offline-test').addEventListener('click',async()=>{
@@ -83,6 +122,7 @@ export function mountAudioPanel(store) {
     $('audio-offline-details').replaceChildren();
     try {
       const report=await runRoutingOfflineChecks();
+      if(report.available){const extra=await runSoundcheckOfflineChecks();report.results.push(...extra.results);}
       if(!report.available){$('audio-offline-result').textContent='OfflineAudioContext недоступен.';return;}
       const passed=report.results.filter(x=>x.passed).length;
       $('audio-offline-result').textContent=`${passed}/${report.results.length} PCM-проверок пройдено.`;
