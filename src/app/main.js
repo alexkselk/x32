@@ -69,7 +69,9 @@ function render(state,event) {
   $('sof').disabled=!mode && !state.session.sof.active;
   $('sof-mode').textContent=state.session.sof.active
     ? ({'inputs-to-bus':'SOF: входы → выбранная шина','source-to-buses':'SOF: выбранный источник → шины','source-to-matrices':'SOF: выбранная шина → Matrix','buses-to-matrix':'SOF: Mix Bus → выбранная Matrix'}[mode]??'SOF')
-    : 'SOF выключен. Выберите совместимые SELECT и банк: вход → Bus, Bus/Main → Matrix или Matrix ← Bus.';
+    : state.console.channels[state.session.selectedChannelId].type==='matrix'
+      ? 'Matrix принимает сигнал от Mix Bus и Main. Обратных посылов нет. Для SOF выберите левый банк Bus Masters.'
+      : 'SOF выключен. Выберите совместимые SELECT и банк: вход → Bus или Bus/Main → Matrix.';
   renderBinding(state);
   $('events').replaceChildren();
   for(const entry of store.getEvents().slice(-8).reverse()){

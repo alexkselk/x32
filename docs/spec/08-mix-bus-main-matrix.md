@@ -40,7 +40,7 @@ MONO-001–007: независимый assign, Mono Bus button, Mono Level, DSP,
 Encoder 1 rotate Pan / press LR Assign; 2 rotate Mono Level / press Mono Assign; 5 press Solo; 6 rotate Fader / press Mute. Остальное не описано. Общий state с surface.
 
 ## 8.12. Matrix
-MTX-001–010: 6 матриц; источники только Mix Bus 1–16 и Main LRC; независимые уровни посылов; 6 энкодеров Sends для выбранного bus; pre-fader matrix feed поддерживается с firmware 1.10; независимый master; 6-band EQ; Dynamics; Insert pre/post EQ; назначение физического выхода через Routing. Точные tap options, mute, stereo link и распределение Main L/R уточняются. Матрица не является физическим выходом.
+MTX-001–010: 6 матриц; источники только Mix Bus 1–16 и Main LRC; независимые уровни посылов; 6 энкодеров Sends для выбранного bus; pre-fader matrix feed поддерживается с firmware 1.10; независимый master; 6-band EQ; Dynamics; Insert pre/post EQ; назначение физического выхода через Routing. Точные tap options, mute, stereo link и распределение Main L/R уточняются. Матрица не является физическим выходом. Matrix — конечная ступень внутреннего микширования: посылы Matrix → Mix Bus, Matrix → Main и Matrix → Matrix запрещены, Matrix не выбирается как источник входного канала. FEEDS при SELECT Matrix и соответствующий SOF редактируют только входящие посылы Bus/Main → Matrix; назначение Matrix на физические выходы разрешено.
 Проектная модель m_k[n]=sum(b_j,t[n]*g_jk) с независимой обработкой после суммы.
 
 ## 8.13. Дополнение к главе 07: crossover
@@ -62,7 +62,7 @@ AC-BUS-006: subgroup unity и общий DSP после суммы.
 AC-BUS-007: DCA не создаёт аудиошину.
 AC-BUS-008: surface/screen/SOF синхронны.
 AC-BUS-009: LR assign off не отключает aux.
-AC-BUS-010: matrix суммирует Main и Mix Bus, прямой input send недоступен.
+AC-BUS-010: matrix суммирует Main и Mix Bus; прямой input send недоступен; исходящие Matrix → Bus/Main/Matrix отсутствуют в модели, UI и маршрутах. При SELECT Matrix все показанные посылы направлены в неё.
 AC-BUS-011: pre-fader matrix feed независим от source master.
 AC-BUS-012: crossover разделяет полосы на двух матрицах.
 AC-BUS-013: output delay независим для двух физических выходов.

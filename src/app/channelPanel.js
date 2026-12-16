@@ -123,7 +123,7 @@ export function mountChannelPanel(store){
     title.textContent=ch.label+(src?' · '+src.sourceId.replace('port:',''):'');
     source.textContent=ch.type==='input'?(bind(s,'headAmp.gainDb',true)?'Gain — физический виртуальный вход. Trim — только выбранный канал. 48V не подаёт реальное питание.':'Цифровой источник: доступен Trim, физический HA недоступен.'):'Предусилитель, Gate и Compressor доступны входным CH 1–32.';
     if(ch.type!=='input'&&!['eq','sends','main'].includes(current))current='eq';
-    for(const t of tabs){t.button.disabled=ch.type!=='input'&&!['eq','sends','main'].includes(t.id);t.button.setAttribute('aria-pressed',String(t.id===current));t.button.dataset.on=String(!!p[t.enabledParam]);pages[t.id].hidden=t.id!==current;}
+    for(const t of tabs){if(t.id==='sends')t.button.textContent=ch.type==='matrix'?'FEEDS':'SENDS';t.button.disabled=ch.type!=='input'&&!['eq','sends','main'].includes(t.id);t.button.setAttribute('aria-pressed',String(t.id===current));t.button.dataset.on=String(!!p[t.enabledParam]);pages[t.id].hidden=t.id!==current;}
     const bandCount=readBands(p).length;if(band>=bandCount)band=bandCount-1;
     bandButtons.forEach((b,i)=>{b.hidden=i>=bandCount;b.setAttribute('aria-pressed',String(i===band));});
     for(const c of controls)c.draw(s);

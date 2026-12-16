@@ -13,6 +13,10 @@ const cmd=(store,type,fields)=>store.dispatch({type,actor:'user',...fields});
 test('BUS-001: matrix restricted sources, pre/post tap, independent mono and stereo fold-down',()=>{
   const s=createInitialState();assert.equal(Object.keys(s.console.sends).length,876);
   assert.equal(s.console.sends['send:in:01>matrix:01'],undefined);
+  assert.ok(Object.values(s.console.sends).every(send=>!send.sourceId.startsWith('matrix:')));
+  const store=createConsoleStore();
+  assert.equal(cmd(store,'parameter.set',{targetId:'send:matrix:01>bus:01',parameterId:'send.levelDb',value:0}).error.code,'UNKNOWN_TARGET');
+  assert.equal(cmd(store,'routing.commit',{routeKind:'channel-source',targetId:'in:01',value:{sourceId:'matrix:01',component:'mono'},expectedRevision:0}).error.code,'INVALID_ROUTE');
   p(s,'in:01')['channel.faderDb']=0;p(s,'in:01')['channel.monoAssign']=true;p(s,'main:C')['channel.faderDb']=0;
   send(s,'in:01','bus:01')['send.levelDb']=0;
   send(s,'bus:01','matrix:01')['send.levelDb']=0;
@@ -29,7 +33,7 @@ test('BUS-001: matrix restricted sources, pre/post tap, independent mono and ste
   send(s,'bus:01','matrix:01')['matrixSend.tap']='post-fader';assert.equal(edge(plan(s,'matrix:01'),'bus:01/mono/post','matrix:01/raw').gain,1);
   assert.equal(createConsoleStore({initialState:s}).dispatch({type:'parameter.set',actor:'user',targetId:'send:bus:01>matrix:01',parameterId:'matrixSend.tap',value:'pre-eq'}).ok,false);
 });
-test('BUS-002: matrix SOF in both directions resolves same send; Main LR fader never reassigned',()=>{
+test('BUS-002: matrix SOF from source and destination controls resolves same incoming send; Main LR fader never reassigned',()=>{
   const store=createConsoleStore();
   cmd(store,'channel.select',{targetId:'bus:01'});cmd(store,'bank.select',{side:'right',layer:'matrix-main-c'});
   assert.equal(deriveSofMode(store.getState()),'source-to-matrices');cmd(store,'sof.set',{active:true});
@@ -40,7 +44,13 @@ test('BUS-002: matrix SOF in both directions resolves same send; Main LR fader n
   assert.equal(deriveSofMode(store.getState()),'buses-to-matrix');
   assert.equal(getControlBinding(store.getState(),'left:01').value,-6);
   assert.equal(getControlBinding(store.getState(),'main').targetId,'main:LR');
-  assert.equal(sendContext(store.getState()).items.length,18);
+  const feeds=sendContext(store.getState());
+  assert.equal(feeds.items.length,18);
+  assert.ok(feeds.items.every(item=>item.id.endsWith('>matrix:01')));
+  cmd(store,'bank.select',{side:'left',layer:'inputs-1-16'});
+  cmd(store,'bank.select',{side:'right',layer:'buses-1-8'});
+  assert.equal(deriveSofMode(store.getState()),null);
+  assert.equal(cmd(store,'sof.set',{active:true}).error.code,'SOF_UNAVAILABLE');
 });
 test('BUS-003: subgroup effective unity post-fader, normal level retained; cycle rejected',()=>{
   const s=createInitialState(),sp=send(s,'in:01','bus:01');sp['send.levelDb']=-12;sp['send.subgroupAssigned']=true;

@@ -49,7 +49,7 @@ export function mountSendsPanel(store,host){
     const c=sendContext(s),id=s.session.selectedChannelId;
     if(selected!==id||mode!==c.mode){page=0;selected=id;mode=c.mode;}
     const pages=Math.ceil(c.items.length/c.size);page=Math.min(page,pages-1);
-    heading.textContent=c.mode==='mix'?'Посылы → Mix Bus':c.mode==='matrix'?'Посылы → Matrix':'Источники → '+names.get(id);
+    heading.textContent=c.mode==='mix'?'Посылы → Mix Bus':c.mode==='matrix'?'Посылы → Matrix':'Входящие посылы Bus / Main → '+names.get(id);
     nav.forEach((b,i)=>{b.hidden=i>=pages;b.textContent=c.mode==='matrix'?'Matrix 1–6':`${i*c.size+1}–${Math.min(c.items.length,(i+1)*c.size)}`;pressed(b,page===i);});
     grid.style.gridTemplateColumns=`repeat(${c.size},minmax(0,1fr))`;
     slots.forEach((slot,i)=>{
@@ -57,7 +57,7 @@ export function mountSendsPanel(store,host){
       if(slot.id!==item?.id){slot.id=item?.id??null;slot.meter.value=-60;}
       if(!item)return;
       const send=s.console.sends[item.id],p=send.parameters,subgroup=!!p['send.subgroupAssigned'];
-      slot.title.textContent=item.label;slot.tapKey=send.type==='matrixSend'?'matrixSend.tap':'send.tap';
+      slot.title.textContent=item.label;slot.title.title=names.get(send.sourceId)+' → '+names.get(send.destinationId);slot.tapKey=send.type==='matrixSend'?'matrixSend.tap':'send.tap';
       slot.range.disabled=subgroup;slot.range.value=String(dbToPosition(subgroup?0:p['send.levelDb']));
       slot.read.textContent=subgroup?'0 dB · SUB':displayDb(p['send.levelDb'])+' dB';
       slot.range.setAttribute('aria-label',item.label+' send level');slot.range.setAttribute('aria-valuetext',slot.read.textContent);
