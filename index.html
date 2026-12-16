@@ -3,30 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>X32 Training Simulator — этап 01</title>
-  <style>
-    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101923; color: #e8f0fa; }
-    body { margin: 0; padding: 48px 24px; }
-    main { max-width: 760px; margin: auto; }
-    h1 { font-size: clamp(24px, 5vw, 36px); margin-bottom: 12px; }
-    p { line-height: 1.6; color: #adbed1; }
-    dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-    dl div { background: #1d2b3a; padding: 16px; border-radius: 12px; }
-    dt { color: #b6c8dc; font-size: 13px; } dd { margin: 8px 0 0; font-size: 28px; font-weight: 650; }
-    button { font: inherit; padding: 10px 16px; background: #d3f0e2; color: #132d25; border: 0; border-radius: 8px; cursor: pointer; }
-    button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-    #status { color: #a7efc7; } #status[data-valid="false"] { color: #ffb0a7; }
-  </style>
+  <title>X32 Training Simulator — Command Engine</title>
+  <link rel="stylesheet" href="./src/app/styles.css">
 </head>
 <body>
   <main>
-    <h1>X32 Training Simulator</h1>
-    <p>Этап 01 · Console State. Диагностика модели, без воспроизведения звука и эмуляции органов управления.</p>
-    <p id="status" role="status">Инициализация…</p>
-    <dl id="counts"></dl>
-    <button id="export" disabled>Скачать снимок состояния (JSON)</button>
-    <p>Профиль разработки, не заводская конфигурация X32.</p>
-    <noscript>Для проверки модели необходимо включить JavaScript.</noscript>
+    <header>
+      <div>
+        <h1>X32 Training Simulator</h1>
+        <p>Этап 02 · Диагностика управления консолью</p>
+      </div>
+      <div class="revision"><span>Ревизия</span><strong id="revision">0</strong></div>
+    </header>
+    <p id="status" role="status" class="status">Инициализация…</p>
+    <section class="summary" aria-label="Состав модели">
+      <div><strong id="channel-count">—</strong><span>Аудиоканалы</span></div>
+      <div><strong id="send-count">—</strong><span>Посылы</span></div>
+      <div><strong id="dca-count">—</strong><span>DCA</span></div>
+      <div><strong id="fx-count">—</strong><span>FX слоты</span></div>
+    </section>
+    <section class="panel">
+      <h2>Контекст управления</h2>
+      <div class="context-grid">
+        <label>SELECT<select id="channel"></select></label>
+        <label>Левый банк<select id="left-bank"></select></label>
+        <label>Правый банк<select id="right-bank"></select></label>
+        <label class="sof"><input type="checkbox" id="sof"> Sends on Faders</label>
+      </div>
+      <p class="hint" id="sof-mode"></p>
+      <div class="banks">
+        <div><h3>Левый банк</h3><div id="left-strips" class="strips"></div></div>
+        <div><h3>Правый банк</h3><div id="right-strips" class="strips"></div></div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Проверка команды</h2>
+      <form id="command-form">
+        <div class="command-grid">
+          <label>Контроллер<select id="control"></select></label>
+          <label>Значение<input id="value" autocomplete="off" placeholder="-inf"></label>
+          <button type="submit" id="apply" disabled>Применить</button>
+        </div>
+        <p id="binding" class="hint"></p>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Состояние и журнал</h2>
+      <div class="actions">
+        <button id="export" type="button">Экспорт JSON</button>
+        <label class="file-label">Импорт снимка <input id="import" type="file" accept=".json,application/json"></label>
+      </div>
+      <div class="log-wrapper">
+        <table>
+          <thead><tr><th>Событие</th><th>Команда</th><th>Статус</th><th>Ревизия</th></tr></thead>
+          <tbody id="events"></tbody>
+        </table>
+      </div>
+    </section>
+    <footer>Профиль разработки, не заводская конфигурация X32. На этом этапе аудио не воспроизводится; значения являются состоянием модели, а не показаниями звукового тракта.</footer>
+    <noscript>Для работы модели включите JavaScript.</noscript>
   </main>
   <script type="module" src="./src/app/main.js"></script>
 </body>
