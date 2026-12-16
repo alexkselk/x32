@@ -75,3 +75,9 @@ button.secondary { background:#263648; color:#e8f0fa; border-color:#42566b; }
 .audio-offline { margin-top:14px; }
 .audio-offline p, .audio-offline ul { font-size:12px; margin-top:8px; }
 @media (max-width:660px) { .meter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+#route-current, #routing-status, #send-status { overflow-wrap: anywhere; }
+#routing-status[data-error="true"] { color: #ff9a91; }
+#route-source, #route-target, #test-port, #listen-target { max-width: 100%; }
+#route-delay, #send-level { min-width: 0; width: 100%; }
+#routing-heading { margin-bottom: 1rem; }

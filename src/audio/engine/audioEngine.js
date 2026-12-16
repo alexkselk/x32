@@ -16,7 +16,7 @@ async function closeContext(context) {
 }
 
 /** Browser-only runtime. Context is created solely by explicit start(). */
-export function createAudioEngine({ store, createContext = makeContext } = {}) {
+export function createAudioEngine({ store, createContext = makeContext, compilePlan = compileTestPath, createGraph = createTestGraph, scope = TEST_PATH_ID } = {}) {
   if (typeof store?.getState !== 'function' || typeof store.subscribe !== 'function' || typeof createContext !== 'function')
     throw new TypeError('Audio engine requires a console store and context factory');
 
@@ -27,7 +27,7 @@ export function createAudioEngine({ store, createContext = makeContext } = {}) {
   function getStatus() {
     const contextState = context?.state ?? null;
     const status = lifecycle === 'running' && contextState !== 'running' ? 'suspended' : lifecycle;
-    return { status, contextState, listeningLevel, scheduledRevision, appliedRevision, error: faultMessage, scope: TEST_PATH_ID };
+    return { status, contextState, listeningLevel, scheduledRevision, appliedRevision, error: faultMessage, scope };
   }
   function detach() {
     const old = context;
@@ -46,7 +46,7 @@ export function createAudioEngine({ store, createContext = makeContext } = {}) {
   }
   function schedule(state, options) {
     if (!graph) return;
-    graph.apply(compileTestPath(state), listeningLevel, options);
+    graph.apply(compilePlan(state), listeningLevel, options);
     scheduledRevision = state.revision;
   }
   const unsubscribe = store.subscribe((state,event) => {
@@ -68,7 +68,7 @@ export function createAudioEngine({ store, createContext = makeContext } = {}) {
       if (context?.state === 'closed') detach();
       if (!context) {
         context = createContext();
-        graph = createTestGraph(context);
+        graph = createGraph(context);
       }
       resume = context.resume();
     } catch (error) {
@@ -126,5 +126,9 @@ export function createAudioEngine({ store, createContext = makeContext } = {}) {
     unsubscribe();
     await stop();
   }
-  return Object.freeze({ start, stop, dispose, getStatus, setListeningLevel, readTelemetry });
+  function refreshPlan() {
+    try { if(lifecycle==='running')schedule(store.getState()); return true; }
+    catch(error){fault(error);return false;}
+  }
+  return Object.freeze({ start, stop, dispose, getStatus, setListeningLevel, readTelemetry, refreshPlan });
 }

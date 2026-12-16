@@ -2,6 +2,7 @@ import { createConsoleStore, serializeState } from '../core/state/index.js';
 import { CHANNELS, BANKS, pad } from '../core/registry/entities.js';
 import { deriveSofMode, getBankBindings, getControlBinding } from '../core/selectors/index.js';
 import { MAX_SNAPSHOT_CHARS } from '../core/commands/index.js';
+import { mountRoutingPanel } from './routingPanel.js';
 import { mountAudioPanel } from './audioPanel.js';
 
 const store = createConsoleStore();
@@ -131,7 +132,7 @@ $('import').addEventListener('change',async()=>{
   const input=$('import'),file=input.files?.[0],expectedRevision=store.getState().revision;
   input.value='';
   if(!file)return;
-  if(file.size>MAX_SNAPSHOT_CHARS){status('Файл слишком большой для этапа 02',true);return;}
+  if(file.size>MAX_SNAPSHOT_CHARS){status('Файл слишком большой',true);return;}
   try { const json=await file.text();dispatch('project.restore',{json,expectedRevision}); }
   catch { status('Не удалось прочитать файл',true); }
 });
@@ -139,3 +140,4 @@ store.subscribe(render);
 render(store.getState());
 status('Модель и Command Engine готовы.');
 mountAudioPanel(store);
+mountRoutingPanel(store);

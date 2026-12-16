@@ -11,7 +11,7 @@ const deepFreeze = (value) => {
   }
   return value;
 };
-const auditFields = ['type', 'actor', 'targetId', 'parameterId', 'value', 'controlId', 'expectedRevision', 'side', 'layer', 'active', 'indicatorMode'];
+const auditFields = ['type', 'actor', 'routeKind', 'targetId', 'parameterId', 'value', 'controlId', 'expectedRevision', 'side', 'layer', 'active', 'indicatorMode'];
 function summarize(command) {
   // Never retain raw project JSON or arbitrary objects in the event log.
   const out = {};
@@ -21,6 +21,16 @@ function summarize(command) {
     const value = command[field];
     if (typeof value === 'string') out[field] = value.slice(0, 256);
     else if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) out[field] = value;
+  }
+  if (out.type==='routing.commit' && command.value && typeof command.value==='object') {
+    const route={};
+    for (const k of ['sourceId','component','tap','delayMs','delayEnabled']) {
+      if(!Object.hasOwn(command.value,k))continue;
+      const v=command.value[k];
+      if(typeof v==='string')route[k]=v.slice(0,128);
+      else if(typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v)))route[k]=v;
+    }
+    out.routeValue=route;
   }
   if (out.type === 'project.restore' && typeof command.json === 'string') out.snapshotLength = command.json.length;
   return out;

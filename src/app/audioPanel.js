@@ -1,4 +1,6 @@
-import { createAudioEngine, isAudioSupported, runOfflineChecks, TAP_IDS, DEFAULT_LISTEN_LEVEL } from '../audio/index.js';
+import { inputPorts } from '../core/routing/model.js';
+import { LISTEN_TARGETS } from '../audio/engine/routingPlan.js';
+import { createRoutingAudioEngine, isAudioSupported, runRoutingOfflineChecks, TAP_IDS, DEFAULT_LISTEN_LEVEL } from '../audio/index.js';
 
 const meterKeys = ['input','channel','main','output'];
 const statusNames = { idle:'Не запущен', starting:'Запуск…', running:'Аудиограф запущен',
@@ -7,7 +9,12 @@ const formatDb = value => value === -Infinity ? '−∞' : value.toFixed(1);
 
 export function mountAudioPanel(store) {
   const $ = id => document.getElementById(id);
-  const engine = createAudioEngine({store});
+  const engine = createRoutingAudioEngine({store});
+  for(const [id,items,initial] of [['test-port',inputPorts,'port:local-in:01'],['listen-target',LISTEN_TARGETS,'main:LR']]){
+    for(const value of items){const option=document.createElement('option');option.value=value;option.textContent=value;$(id).append(option);}
+    $(id).value=initial;
+    $(id).addEventListener('change',()=>{engine.configure({[id==='test-port'?'testPort':'listenTarget']:$(id).value});refresh();});
+  }
   let frame = null, lastRead = 0, offlineBusy = false;
   const refresh = () => {
     const telemetry = engine.readTelemetry();
@@ -30,13 +37,14 @@ export function mountAudioPanel(store) {
         display.textContent = `Peak ${formatDb(reading.peakDbfs)} dBFS\nRMS ${formatDb(reading.rmsDbfs)} dBFS${reading.clipped?' · CLIP':''}`;
       }
     }
-    const source = store.getState().console.routing.inputSources['in:01'];
-    const patchWarning = source.sourceId !== 'port:local-in:01' || source.component !== 'mono'
-      ? ' · Local 1 не подключён к CH1; тестовый вход заглушён.' : '';
+    const selected=store.getState().session.selectedChannelId;
+    $('meter-label-input').textContent=selected+' · Pre'+(selected==='main:LR'?' L':'');
+    $('meter-label-channel').textContent=selected+' · Post'+(selected==='main:LR'?' L':'');
+    const patchWarning='';
     $('audio-telemetry').textContent = telemetry.error
       ? telemetry.error
       : telemetry.valid
-        ? `${telemetry.sampleRate} Гц · применённая ревизия ${telemetry.appliedRevision} (только тестовый тракт)${patchWarning}`
+        ? `${telemetry.sampleRate} Гц · применённая ревизия ${telemetry.appliedRevision} · виртуальный граф${patchWarning}`
         : `${telemetry.reason==='settling'?'Параметры применяются, окно измерения ещё заполняется.':'Нет действительных измерений.'}${patchWarning}`;
   };
   function animate(time) {
@@ -74,7 +82,7 @@ export function mountAudioPanel(store) {
     $('audio-offline-result').textContent='Рендеринг тестовых сигналов без физического вывода…';
     $('audio-offline-details').replaceChildren();
     try {
-      const report=await runOfflineChecks();
+      const report=await runRoutingOfflineChecks();
       if(!report.available){$('audio-offline-result').textContent='OfflineAudioContext недоступен.';return;}
       const passed=report.results.filter(x=>x.passed).length;
       $('audio-offline-result').textContent=`${passed}/${report.results.length} PCM-проверок пройдено.`;

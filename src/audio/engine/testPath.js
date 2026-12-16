@@ -1,3 +1,4 @@
+import { resolveChannelSource } from '../../core/routing/model.js';
 import { dbToGain } from '../dsp/levels.js';
 import { selectEffectiveMute } from '../../core/selectors/bindings.js';
 
@@ -21,7 +22,7 @@ export const isListenLevel = (value) => typeof value === 'number' && Number.isFi
 export function compileTestPath(state) {
   const console = state.console;
   const channel = console.channels['in:01'], main = console.channels['main:LR'];
-  const source = console.routing.inputSources['in:01'];
+  const source = resolveChannelSource(state,'in:01');
   const connected = source?.sourceId === 'port:local-in:01' && source.component === 'mono';
   return Object.freeze({
     sourceGate: connected ? 1 : 0,

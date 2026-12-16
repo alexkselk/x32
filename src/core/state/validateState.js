@@ -1,3 +1,4 @@
+import { validChannelSource, validAssignment, INPUT_BLOCKS, AUX_REMAP, DIGITAL_BLOCKS, findRoutingCycle } from '../routing/model.js';
 import { createInitialState } from './initialState.js';
 import { CHANNELS, SOURCE_TYPES, BANKS } from '../registry/entities.js';
 import { findParameter, isParameterValue } from '../registry/parameters.js';
@@ -13,7 +14,7 @@ const allChannels = new Set(channels.keys());
 const dcaEligible = new Set(CHANNELS.filter((c) => [...SOURCE_TYPES, 'bus'].includes(c.type)).map((c) => c.id));
 
 /**
- * Stage-01 schema is intentionally exact: reject unknown fields rather than
+ * Project schema is intentionally exact: reject unknown fields rather than
  * silently drop settings from a future profile. Validation never mutates input.
  * This is a development schema, NOT a native X32 scene parser.
  */
@@ -21,16 +22,6 @@ export function validateState(state) {
   const errors = [];
   const fail = (path, message) => errors.push({ path, message });
   const expected = createInitialState();
-  const validInput = (sourceId, component) => {
-    const port = expected.console.ports[sourceId];
-    return own(expected.console.ports, sourceId) && port.direction === 'input'
-      && port.family !== 'talkback' && component === 'mono';
-  };
-  const validOutput = (sourceId, component) => {
-    const channel = channels.get(sourceId);
-    return channel && ['bus', 'matrix', 'main'].includes(channel.type)
-      && (channel.signalChannels === 2 ? ['L', 'R'].includes(component) : component === 'mono');
-  };
   function inspect(value, template, path) {
     const key = path.at(-1), parent = path.at(-2), label = path.join('.') || '$';
     if (parent === 'parameters') {
@@ -68,21 +59,21 @@ export function validateState(state) {
       return;
     }
     if (parent === 'inputSources') {
-      if (!isRecord(value) || Object.keys(value).length !== 2 || !own(value, 'sourceId') || !own(value, 'component')) {
-        fail(label, 'expected sourceId and component'); return;
-      }
-      const target = channels.get(key);
-      if (target.type === 'fxReturn') {
-        if (value.sourceId !== template.sourceId || value.component !== template.component) fail(label, 'FX return wiring fixed in stage 01');
-      } else if (typeof value.sourceId !== 'string' || !validInput(value.sourceId, value.component)) {
-        fail(label, 'invalid input port/component');
-      }
+      if (!validChannelSource(key,value)) fail(label,'invalid input source/component');
       return;
     }
-    if (parent === 'outputAssignments') {
-      if (!isRecord(value) || Object.keys(value).length !== 2 || !own(value, 'sourceId') || !own(value, 'component')
-        || !validOutput(value.sourceId, value.component)) fail(label, 'invalid output assignment');
+    if (['outputAssignments','auxAssignments','p16Assignments'].includes(parent)) {
+      if (!validAssignment(value,parent==='outputAssignments')) fail(label,'invalid output assignment');
       return;
+    }
+    if (parent==='inputBlocks') {
+      if (!INPUT_BLOCKS.includes(value)) fail(label,'invalid input block');return;
+    }
+    if (label==='console.routing.auxRemap') {
+      if (!AUX_REMAP.includes(value)) fail(label,'invalid aux remap');return;
+    }
+    if (path[1]==='routing' && path[2]==='digitalBlocks' && path.length===5) {
+      if (!DIGITAL_BLOCKS.includes(value)) fail(label,'invalid digital block');return;
     }
     if (parent === 'xlrPatch') {
       if (typeof value !== 'string' || !own(expected.console.routing.outputAssignments, value)) fail(label, 'unknown analog output assignment');
@@ -105,5 +96,9 @@ export function validateState(state) {
     if (value !== template) fail(label, 'invalid or unsupported value');
   }
   inspect(state, expected, []);
+  if (!errors.length) {
+    const cycle=findRoutingCycle(state);
+    if(cycle)fail('console.routing', 'routing cycle: '+cycle.join(' → '));
+  }
   return { ok: errors.length === 0, errors };
 }

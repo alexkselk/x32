@@ -54,7 +54,7 @@ test('ST-004: baseline routing from chapter 13, virtual USB separate from card',
   const { console: c } = createInitialState();
   for (let i=1;i<=32;i++) {
     const n=String(i).padStart(2,'0');
-    assert.deepEqual(c.routing.inputSources['in:'+n],{sourceId:'port:local-in:'+n,component:'mono'});
+    assert.deepEqual(c.routing.inputSources['in:'+n],{sourceId:'signal:'+n,component:'mono'});
   }
   assert.equal(c.routing.inputSources['aux:07'].sourceId, 'port:usb-playback:01');
   assert.equal(c.routing.inputSources['aux:08'].sourceId, 'port:usb-playback:02');
@@ -64,8 +64,8 @@ test('ST-004: baseline routing from chapter 13, virtual USB separate from card',
     assert.equal(c.routing.outputAssignments['out:'+n].sourceId,'bus:'+n);
     assert.equal(c.routing.xlrPatch['port:xlr-out:'+n],'out:'+n);
   }
-  assert.deepEqual(c.routing.outputAssignments['out:15'],{sourceId:'main:LR',component:'L'});
-  assert.deepEqual(c.routing.outputAssignments['out:16'],{sourceId:'main:LR',component:'R'});
+  assert.deepEqual(c.routing.outputAssignments['out:15'],{sourceId:'main:LR',component:'L',tap:'post-fader',delayMs:0,delayEnabled:false});
+  assert.deepEqual(c.routing.outputAssignments['out:16'],{sourceId:'main:LR',component:'R',tap:'post-fader',delayMs:0,delayEnabled:false});
   assert.equal(c.routing.xlrPatch['port:xlr-out:15'],'out:15');
   assert.equal(c.routing.xlrPatch['port:xlr-out:16'],'out:16');
   assert.equal(c.routing.fxInputRoutes['fx:04'],'bus:16');
@@ -141,7 +141,7 @@ test('ST-013: reject malformed, incompatible and non-JSON numeric values', () =>
   for(const v of [NaN,Infinity,-Infinity,null,'-3',11,-91,undefined])
     reject(s=>s.console.channels['in:01'].parameters['channel.faderDb']=v,'console.channels.in:01.parameters.channel.faderDb');
   assert.throws(()=>deserializeState('{'),SnapshotError);
-  reject(s=>s.schemaVersion=2,'schemaVersion');
+  reject(s=>s.schemaVersion=99,'schemaVersion');
   reject(s=>s.profileId='unknown','profileId');
   reject(s=>s.profileVersion=2,'profileVersion');
 });

@@ -1,3 +1,4 @@
+import { applyRoute, findRoutingCycle } from '../routing/model.js';
 import { BANKS } from '../registry/entities.js';
 import { isParameterValue } from '../registry/parameters.js';
 import { deserializeState } from '../state/serialization.js';
@@ -6,6 +7,7 @@ import { deriveSofMode, getControlBinding, resolveTarget, selectParameter } from
 export const MAX_SNAPSHOT_CHARS = 4 * 1024 * 1024;
 const ACTORS = new Set(['user', 'training', 'device', 'midi', 'system', 'replay']);
 const RULES = Object.freeze({
+  'routing.commit': { required: ['routeKind','targetId','value','expectedRevision'] },
   'parameter.set': { required: ['targetId', 'parameterId', 'value'] },
   'control.set': { required: ['controlId', 'targetId', 'parameterId', 'value', 'expectedRevision'] },
   'channel.select': { required: ['targetId'] },
@@ -58,7 +60,12 @@ function updateParameter(state, command) {
   const collection = target.collection;
   const entity = { ...target.entity, parameters: { ...target.entity.parameters, [command.parameterId]: command.value } };
   const console = { ...state.console, [collection]: { ...state.console[collection], [command.targetId]: entity } };
-  return applied({ ...state, console }, [['console', collection, command.targetId, 'parameters', command.parameterId]]);
+  const next={...state,console};
+  if (command.parameterId==='send.levelDb') {
+    const cycle=findRoutingCycle(next);
+    if(cycle)return fail('ROUTING_CYCLE',cycle.join(' → '));
+  }
+  return applied(next, [['console', collection, command.targetId, 'parameters', command.parameterId]]);
 }
 
 function updateContext(state, session, changedPaths) {
@@ -74,6 +81,8 @@ export function reduceCommand(state, command) {
   const validation = validateCommand(command, state);
   if (!validation.ok) return validation;
   switch (command.type) {
+    case 'routing.commit':
+      return applyRoute(state,command.routeKind,command.targetId,command.value);
     case 'parameter.set':
       return updateParameter(state, command);
     case 'control.set': {

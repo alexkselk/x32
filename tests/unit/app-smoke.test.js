@@ -12,7 +12,7 @@ class Element {
   async emit(event){for(const fn of this.handlers[event]??[])await fn({preventDefault(){}});}
 }
 test('APP-001: diagnostic module wiring uses actual store and displays command revisions',async()=>{
-  const selects=new Set(['channel','left-bank','right-bank','control']);
+  const selects=new Set(['channel','left-bank','right-bank','control','test-port','listen-target','route-kind','route-target','route-source','route-tap','send-source','send-bus','send-tap']);
   const map=new Map();
   const document={
     getElementById(id){if(!map.has(id))map.set(id,new Element(selects.has(id)?'select':'div'));return map.get(id);},
@@ -41,5 +41,18 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     assert.equal(map.get('revision').textContent,'5');
     assert.equal(map.get('value').value,'0');
     assert.equal(map.get('reading-main').textContent,'Нет измерения');
+    map.get('route-source').value='port:aes50-a-in:17';
+    await map.get('route-preview').emit('click');
+    assert.equal(map.get('revision').textContent,'5');
+    assert.equal(map.get('route-confirm').disabled,false);
+    await map.get('route-confirm').emit('click');
+    assert.equal(map.get('revision').textContent,'6');
+    assert.match(map.get('route-current').textContent,/aes50-a-in:17/);
+    map.get('send-level').value='-6';
+    map.get('send-tap').value='post-fader';
+    await map.get('send-apply').emit('click');
+    assert.equal(map.get('revision').textContent,'8');
+    assert.equal(map.get('send-level').value,'-6');
+    assert.equal(map.get('send-tap').value,'post-fader');
   } finally { if(old===undefined)delete globalThis.document;else globalThis.document=old; }
 });

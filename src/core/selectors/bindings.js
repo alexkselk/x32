@@ -1,3 +1,4 @@
+import { resolveChannelSource } from '../routing/model.js';
 import { CHANNELS, DCA_GROUPS, SOURCES, BUSES, pad } from '../registry/entities.js';
 import { findParameter } from '../registry/parameters.js';
 
@@ -62,7 +63,7 @@ export function getControlBinding(state, controlId) {
   if (controlId === 'selected:main-assign') return bind(state, controlId, selected, 'channel.mainAssign');
   if (controlId === 'selected:trim') return bind(state, controlId, selected, 'channel.trimDb');
   if (controlId === 'selected:ha-gain') {
-    const source = state.console.routing.inputSources[selected];
+    const source = resolveChannelSource(state,selected);
     if (state.console.channels[selected]?.type !== 'input' || !source) return null;
     return bind(state, controlId, source.sourceId, 'headAmp.gainDb');
   }

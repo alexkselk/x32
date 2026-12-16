@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>X32 Training Simulator — Audio Engine</title>
+  <title>X32 Training Simulator — Routing Engine</title>
   <link rel="stylesheet" href="./src/app/styles.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
     <header>
       <div>
         <h1>X32 Training Simulator</h1>
-        <p>Этап 03 · Звуковой тракт CH1 → Main LR</p>
+        <p>Этап 04 · Routing Engine</p>
       </div>
       <div class="revision"><span>Ревизия</span><strong id="revision">0</strong></div>
     </header>
@@ -24,10 +24,14 @@
     </section>
     <section class="panel audio-panel" aria-labelledby="audio-heading">
       <div class="audio-header">
-        <h2 id="audio-heading">Тестовый аудиотракт</h2>
+        <h2 id="audio-heading">Виртуальная аудиолаборатория</h2>
         <span id="audio-state" class="audio-state" role="status">Не запущен</span>
       </div>
-      <p class="hint">Синус 1 кГц, Local 1 → CH1 → Main LR → браузер. Начните с малой громкости устройства. Остальные маршруты пока не озвучены.</p>
+      <p class="hint">Синус 1 кГц подаётся только в выбранный виртуальный порт. Прослушивайте Main LR или физический выход. Начните с малой громкости устройства.</p>
+      <div class="context-grid">
+        <label>Тестовый порт<select id="test-port"></select></label>
+        <label>Прослушивание<select id="listen-target"></select></label>
+      </div>
       <div class="audio-actions">
         <button id="audio-prepare" type="button" class="secondary">Подготовить CH1 → Main (0 дБ)</button>
         <button id="audio-start" type="button">Запустить звук</button>
@@ -38,17 +42,45 @@
         <span id="audio-volume-value">20%</span>
       </label>
       <div class="meter-grid" id="audio-meters">
-        <div><h3>CH1 · Pre</h3><meter id="meter-input" min="0" max="1" value="0"></meter><p id="reading-input">—</p></div>
-        <div><h3>CH1 · Post</h3><meter id="meter-channel" min="0" max="1" value="0"></meter><p id="reading-channel">—</p></div>
-        <div><h3>Main LR · Post</h3><meter id="meter-main" min="0" max="1" value="0"></meter><p id="reading-main">—</p></div>
-        <div><h3>Выход браузера</h3><meter id="meter-output" min="0" max="1" value="0"></meter><p id="reading-output">—</p></div>
+        <div><h3 id="meter-label-input">SELECT · Pre</h3><meter id="meter-input" min="0" max="1" value="0"></meter><p id="reading-input">—</p></div>
+        <div><h3 id="meter-label-channel">SELECT · Post</h3><meter id="meter-channel" min="0" max="1" value="0"></meter><p id="reading-channel">—</p></div>
+        <div><h3>Main L · Post</h3><meter id="meter-main" min="0" max="1" value="0"></meter><p id="reading-main">—</p></div>
+        <div><h3>Выход браузера · L</h3><meter id="meter-output" min="0" max="1" value="0"></meter><p id="reading-output">—</p></div>
       </div>
       <p class="hint" id="audio-telemetry">Измерения появятся при работающем AudioContext.</p>
       <div class="audio-offline">
-        <button id="audio-offline-test" type="button" class="secondary">Проверить DSP без звука</button>
+        <button id="audio-offline-test" type="button" class="secondary">Проверить маршрутизацию без звука</button>
         <p id="audio-offline-result" role="status"></p>
         <ul id="audio-offline-details"></ul>
       </div>
+    </section>
+    <section class="panel" aria-labelledby="routing-heading">
+      <h2 id="routing-heading">Routing I/O</h2>
+      <div class="context-grid">
+        <label>Раздел<select id="route-kind"></select></label>
+        <label>Назначение<select id="route-target"></select></label>
+        <label>Источник<select id="route-source"></select></label>
+        <label>Signal Tap<select id="route-tap"></select></label>
+        <label>Delay, ms<input id="route-delay" type="number" min="0" max="500" step="0.1" value="0"></label>
+        <label class="sof"><input id="route-delay-enabled" type="checkbox"> Delay включён</label>
+      </div>
+      <p class="hint" id="route-current"></p>
+      <div class="actions">
+        <button id="route-preview" type="button" class="secondary">Предпросмотр</button>
+        <button id="route-confirm" type="button" disabled>Подтвердить</button>
+        <button id="route-cancel" type="button" class="secondary" disabled>Отмена</button>
+      </div>
+      <p id="routing-status" class="hint" role="status"></p>
+      <h3>Посыл в Mix Bus</h3>
+      <div class="context-grid">
+        <label>Канал<select id="send-source"></select></label>
+        <label>Шина<select id="send-bus"></select></label>
+        <label>Level, dB<input id="send-level" value="-inf"></label>
+        <label>Tap<select id="send-tap"></select></label>
+        <label class="sof"><input id="send-mute" type="checkbox"> Mute send</label>
+        <button type="button" id="send-apply">Применить посыл</button>
+      </div>
+      <p class="hint" id="send-status" role="status"></p>
     </section>
     <section class="panel">
       <h2>Контекст управления</h2>
@@ -88,7 +120,7 @@
         </table>
       </div>
     </section>
-    <footer>Профиль разработки, не заводская конфигурация X32. Аудиограф ограничен тестовым трактом CH1 → Main LR; остальная модель и органы управления не означают полную симуляцию DSP.</footer>
+    <footer>Профиль разработки, не заводская конфигурация X32. Виртуальные порты; FX, Matrix, Main C, Monitor, Talkback, HA/Trim, EQ, Dynamics и DCA gain пока не озвучены. Точки Input/Pre-EQ/Pre-Fader совпадают до реализации DSP.</footer>
     <noscript>Для работы модели включите JavaScript.</noscript>
   </main>
   <script type="module" src="./src/app/main.js"></script>
