@@ -77,3 +77,11 @@ Main LR: gL=cos(pi*(pan+1)/4), gR=sin(pi*(pan+1)/4). Центр −3.01 дБ н�
 
 ## 7. Публикация
 GitHub Pages может кэшировать JS независимо от HTML. На этапе 04 адреса ES-модулей и CSS версионированы параметром release (import map в index.html; относительные адреса сохраняют поддержку /x32/). При изменении исходников в дальнейшем обновлять версию всех записей import map и CSS/entrypoint. Node для тестов использует исходные файлы без браузерного import map.
+
+## 8. Фактическая проверка публикации (17.12.2026)
+
+- Код этапа: `27294504b2bf51c7922787e6caa7bf51d01eb016`; исправление кэширования: `7ecf30dc0e7578b8effd56506264c8aef9961dc5`.
+- [Unit tests](https://github.com/alexkselk/x32/actions/runs/49919528987): success (73/73). [Pages](https://github.com/alexkselk/x32/actions/runs/49919526081): success.
+- Опубликованная версия `https://alexkselk.github.io/x32/?release=04.1`, Chrome: 36/36 реальных OfflineAudioContext PCM-проверок PASS на 44.1/48 kHz.
+- Ручная проверка: Inputs 1–8 → AES50-A 17–24. При preview текущий маршрут Local 1 и revision 0 не изменились; после confirm маршрут AES50-A 17, revision 1. Выбран тестовый виртуальный AES50-A 17, подготовлен CH1 → Main LR, громкость прослушивания 0%. В работающем AudioContext 44100 Hz: CH1 Pre/Post peak −18.1 dBFS, Main L peak −21.1 dBFS (центр pan), выход браузера −∞, применённая ревизия 4. Движок остановлен.
+- Проверка относится к виртуальному браузерному графу, не к измерениям физического X32 или полному end-to-end взаимодействию с реальными портами.
