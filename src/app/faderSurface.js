@@ -62,6 +62,7 @@ export function mountFaderSurface(store){
     for(const e of ['pointerup','pointercancel','lostpointercapture','blur'])slider.addEventListener(e,()=>{gesture=null;});
     function setLevel(value){
       const b=getControlBinding(store.getState(),controlId);
+      if(store.getState().console.sends[b?.targetId]?.parameters['send.subgroupAssigned']){update(store.getState());return;}
       if(gesture?.blocked||!b||(gesture&&(!isSameBinding(gesture,b)||gesture.revision!==b.revision))){if(gesture)gesture={blocked:true};update(store.getState());return;}
       const res=dispatch('control.set',{controlId,targetId:b.targetId,parameterId:b.parameterId,value,expectedRevision:b.revision});
       if(gesture){if(res.ok)gesture.revision=res.revision;else gesture={blocked:true};}
@@ -96,17 +97,17 @@ export function mountFaderSurface(store){
       const label=labels.get(id)??'—',instrument=demoMode&&source?demoLabels.get(source.sourceId):null;
       s.number.textContent=label;
       const isSend=b?.parameterId==='send.levelDb';
-      const sendInfo=isSend?state.console.sends[b.targetId]:null;
+      const sendInfo=isSend?state.console.sends[b.targetId]:null,subgroup=sendInfo?.parameters['send.subgroupAssigned'];
       const context=sendInfo?(s.controlId.startsWith('left:')?'→ '+(labels.get(sendInfo.destinationId)??sendInfo.destinationId):(labels.get(sendInfo.sourceId)??sendInfo.sourceId)+' →'):null;
       s.name.textContent=context??instrument??(source?shortSource(source.sourceId):id?.startsWith('dca:')?'Группа':s.master?'Stereo':'—');
       s.name.title=s.name.textContent;s.root.dataset.send=String(!!isSend);
       s.root.dataset.kind=s.master?'main':channel?.type??(id?.startsWith('dca:')?'dca':'empty');
       s.root.dataset.selected=String(id===state.session.selectedChannelId);
-      s.slider.disabled=!b;
-      s.slider.value=String(b?dbToPosition(b.value):0);
-      s.read.textContent=b?displayDb(b.value)+' dB':'—';
+      s.slider.disabled=!b||!!subgroup;
+      s.slider.value=String(b?dbToPosition(subgroup?0:b.value):0);
+      s.read.textContent=subgroup?'0 dB SUB':b?displayDb(b.value)+' dB':'—';
       s.slider.setAttribute('aria-label',label+' '+(isSend?'посыл':'фейдер'));
-      s.slider.setAttribute('aria-valuetext',b?displayDb(b.value)+' dB':'Недоступен');
+      s.slider.setAttribute('aria-valuetext',subgroup?'Subgroup unity 0 dB':b?displayDb(b.value)+' dB':'Недоступен');
       s.select.disabled=!channel;pressed(s.select,id===state.session.selectedChannelId);s.select.setAttribute('aria-label','SELECT '+label);
       const muteId=isSend?'send.muted':b?.parameterId==='dca.faderDb'?'dca.muted':'channel.muted';
       const muteParam=b&&selectParameter(state,b.targetId,muteId);

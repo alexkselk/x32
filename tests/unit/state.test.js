@@ -38,17 +38,17 @@ test('ST-002: independent physical source and destination inventories', () => {
   assert.equal(Object.keys(c.headAmps).length, 32);
   assert.ok(Object.keys(c.headAmps).every((id) => c.ports[id]?.hasLocalHeadAmp));
 });
-test('ST-003: all 48x16 source/bus pairs are unique and referentially sound', () => {
+test('ST-003: mix and matrix pairs are unique and referentially sound', () => {
   const { console: c } = createInitialState();
-  assert.equal(Object.keys(c.sends).length, 768);
+  assert.equal(Object.keys(c.sends).length, 876);
   const pairs = new Set();
   for (const send of Object.values(c.sends)) {
-    assert.ok(['input','aux','fxReturn'].includes(c.channels[send.sourceId]?.type));
-    assert.equal(c.channels[send.destinationId].type,'bus');
+    assert.ok((send.type==='send'?['input','aux','fxReturn']:['bus','main']).includes(c.channels[send.sourceId]?.type));
+    assert.equal(c.channels[send.destinationId].type,send.type==='send'?'bus':'matrix');
     assert.equal(send.parameters['send.levelDb'], NEG_INF);
     pairs.add(send.sourceId + '>' + send.destinationId);
   }
-  assert.equal(pairs.size,768);
+  assert.equal(pairs.size,876);
 });
 test('ST-004: baseline routing from chapter 13, virtual USB separate from card', () => {
   const { console: c } = createInitialState();

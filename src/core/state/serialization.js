@@ -1,3 +1,5 @@
+import { MATRIX_SENDS } from '../registry/entities.js';
+import { makeParameters } from '../registry/parameters.js';
 import { parametersFor } from '../registry/parameters.js';
 import { initialRouting, assignment, inputPorts } from '../routing/model.js';
 import { validateState } from './validateState.js';
@@ -25,6 +27,7 @@ export function deserializeState(json) {
   catch { throw new SnapshotError('Malformed JSON'); }
   if(value?.schemaVersion===1) value=migrateV1(value);
   if(value?.schemaVersion===2) value=migrateV2(value);
+  if(value?.schemaVersion===3) value=migrateV3(value);
   return requireValid(value);
 }
 
@@ -63,4 +66,17 @@ function migrateV2(value){
       ch.parameters[p.parameterId]=p.defaultValue;
   }
   return {...value,schemaVersion:3};
+}
+
+function migrateV3(value){
+  for(const ch of Object.values(value.console?.channels??{})){
+    if(!ch?.parameters||Object.getPrototypeOf(ch.parameters)!==Object.prototype)continue;
+    for(const p of parametersFor(ch.type))if(['channel.monoAssign','channel.monoLevelDb','channel.matrixPolarityInverted'].includes(p.parameterId)&&!Object.hasOwn(ch.parameters,p.parameterId))ch.parameters[p.parameterId]=p.defaultValue;
+  }
+  const sends=value.console?.sends;
+  if(sends&&Object.getPrototypeOf(sends)===Object.prototype){
+    for(const d of MATRIX_SENDS)if(!Object.hasOwn(sends,d.id))sends[d.id]={...d,parameters:makeParameters(d.type)};
+    for(const send of Object.values(sends))if(send?.type==='send'&&send.parameters&&Object.getPrototypeOf(send.parameters)===Object.prototype&&!Object.hasOwn(send.parameters,'send.subgroupAssigned'))send.parameters['send.subgroupAssigned']=false;
+  }
+  return {...value,schemaVersion:4};
 }

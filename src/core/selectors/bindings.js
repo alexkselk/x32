@@ -1,5 +1,5 @@
 import { resolveChannelSource } from '../routing/model.js';
-import { CHANNELS, DCA_GROUPS, SOURCES, BUSES, pad } from '../registry/entities.js';
+import { CHANNELS, DCA_GROUPS, SOURCES, BUSES, MATRICES, MATRIX_SOURCES, pad } from '../registry/entities.js';
 import { findParameter } from '../registry/parameters.js';
 
 const channelIds = (type) => CHANNELS.filter((c) => c.type === type).map((c) => c.id);
@@ -20,6 +20,7 @@ const rightLayers = Object.freeze({
 });
 const sourceIds = new Set(ids(SOURCES));
 const busIds = new Set(ids(BUSES));
+const matrixIds=new Set(ids(MATRICES)),matrixSourceIds=new Set(ids(MATRIX_SOURCES));
 const targetCollections = ['channels', 'headAmps', 'sends', 'dcaGroups', 'muteGroups'];
 
 export function resolveTarget(state, targetId) {
@@ -44,6 +45,8 @@ export function selectParameter(state, targetId, parameterId) {
 /** A provisional, explicit SOF context policy, not hardware-verified. */
 export function deriveSofMode(state) {
   const { selectedChannelId, banks } = state.session;
+  if(matrixIds.has(selectedChannelId)&&banks.left==='bus-masters')return 'buses-to-matrix';
+  if(matrixSourceIds.has(selectedChannelId)&&banks.right==='matrix-main-c')return 'source-to-matrices';
   if (busIds.has(selectedChannelId) && banks.left !== 'bus-masters') return 'inputs-to-bus';
   if (sourceIds.has(selectedChannelId) && ['buses-1-8', 'buses-9-16'].includes(banks.right)) return 'source-to-buses';
   return null;
@@ -79,6 +82,10 @@ export function getControlBinding(state, controlId) {
     return bind(state, controlId, `send:${targetId}>${selected}`, 'send.levelDb');
   if (mode === 'source-to-buses' && side === 'right' && busIds.has(targetId))
     return bind(state, controlId, `send:${selected}>${targetId}`, 'send.levelDb');
+  if(mode==='buses-to-matrix'&&side==='left'&&busIds.has(targetId))
+    return bind(state,controlId,`send:${targetId}>${selected}`,'send.levelDb');
+  if(mode==='source-to-matrices'&&side==='right'&&matrixIds.has(targetId))
+    return bind(state,controlId,`send:${selected}>${targetId}`,'send.levelDb');
   const parameterId = state.console.channels[targetId] ? 'channel.faderDb' : 'dca.faderDb';
   return bind(state, controlId, targetId, parameterId);
 }

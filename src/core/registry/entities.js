@@ -20,6 +20,8 @@ export const CHANNELS = freezeList([
 export const SOURCE_TYPES = Object.freeze(['input', 'aux', 'fxReturn']);
 export const SOURCES = Object.freeze(CHANNELS.filter((channel) => SOURCE_TYPES.includes(channel.type)));
 export const BUSES = Object.freeze(CHANNELS.filter((channel) => channel.type === 'bus'));
+export const MATRICES = Object.freeze(CHANNELS.filter(c=>c.type==='matrix'));
+export const MATRIX_SOURCES = Object.freeze(CHANNELS.filter(c=>['bus','main'].includes(c.type)));
 const controlGroup = (prefix, type, count) => freezeList(sequence(count, (i) => ({
   id: `${prefix}:${pad(i)}`, type, label: `${prefix.toUpperCase()} ${i}`,
 })));
@@ -49,9 +51,13 @@ export const PORTS = freezeList([
 export const LOCAL_HEAD_AMPS = freezeList(PORTS.filter((p) => p.hasLocalHeadAmp).map((port) => ({
   id: port.id, type: 'headAmp',
 })));
-export const SENDS = freezeList(SOURCES.flatMap((source) => BUSES.map((bus) => ({
-  id: `send:${source.id}>${bus.id}`, type: 'send', sourceId: source.id, destinationId: bus.id,
+export const MIX_SENDS = freezeList(SOURCES.flatMap(source=>BUSES.map(bus=>({
+  id:`send:${source.id}>${bus.id}`,type:'send',sourceId:source.id,destinationId:bus.id,
 }))));
+export const MATRIX_SENDS = freezeList(MATRIX_SOURCES.flatMap(source=>MATRICES.map(matrix=>({
+  id:`send:${source.id}>${matrix.id}`,type:'matrixSend',sourceId:source.id,destinationId:matrix.id,
+}))));
+export const SENDS = Object.freeze([...MIX_SENDS,...MATRIX_SENDS]);
 export const ANALOG_OUT_IDS = Object.freeze(sequence(16, (i) => `out:${pad(i)}`));
 
 export const BANKS = Object.freeze({

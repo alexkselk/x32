@@ -34,6 +34,11 @@ export async function runRoutingOfflineChecks(Ctx=globalThis.OfflineAudioContext
     {name:'Analog delay enabled',setup:s=>out(s,'in:01','pre-fader',50,true),listenTarget:xlr,expected:[base,base],early:0},
     {name:'Analog delay disabled',setup:s=>out(s,'in:01','pre-fader',50,false),listenTarget:xlr,expected:[base,base],early:base},
     {name:'Aux direct independent',setup:s=>{s.console.routing.auxAssignments['port:aux-out:01']=assignment('in:01','mono','pre-fader');},listenTarget:'port:aux-out:01',expected:[base,base]},
+    {name:'Matrix pre bus master',setup:s=>{send(s,'in:01','bus:01');const p=s.console.sends['send:bus:01>matrix:01'].parameters;p['send.levelDb']=0;p['matrixSend.tap']='pre-fader';set(s,'matrix:01','faderDb',0);},listenTarget:'matrix:01',expected:[base,base]},
+    {name:'Matrix post bus master muted by fader',setup:s=>{send(s,'in:01','bus:01');s.console.sends['send:bus:01>matrix:01'].parameters['send.levelDb']=0;set(s,'matrix:01','faderDb',0);},listenTarget:'matrix:01',expected:[0,0]},
+    {name:'Main LR to mono Matrix',setup:s=>{main(s);s.console.sends['send:main:LR>matrix:01'].parameters['send.levelDb']=0;set(s,'matrix:01','faderDb',0);},listenTarget:'matrix:01',expected:[center,center]},
+    {name:'Main C independent of LR',setup:s=>{set(s,'in:01','faderDb',0);set(s,'in:01','monoAssign',true);set(s,'main:C','faderDb',0);},listenTarget:'main:C',expected:[base,base]},
+
   ];
   const results=[];
   for(const rate of [44100,48000])for(const item of cases){

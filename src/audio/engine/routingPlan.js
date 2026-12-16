@@ -8,7 +8,7 @@ import { dbToGain } from '../dsp/levels.js';
 import { TAP_IDS } from './testPath.js';
 
 export const ROUTING_SCOPE='routing-stage04';
-export const LISTEN_TARGETS=Object.freeze(['main:LR',...PORTS.filter(p=>p.direction==='output'&&p.signalChannels===1).map(p=>p.id)]);
+export const LISTEN_TARGETS=Object.freeze(['main:LR',...CHANNELS.filter(c=>['bus','matrix','main'].includes(c.type)&&c.signalChannels===1).map(c=>c.id),...PORTS.filter(p=>p.direction==='output'&&p.signalChannels===1).map(p=>p.id)]);
 export const DEFAULT_ROUTING_OPTIONS=Object.freeze({testPort:'port:local-in:01',listenTarget:'main:LR',sourceMode:'sine'});
 const pre=(id,component='mono')=>`${id}/${component}/pre`;
 const post=(id,component='mono')=>`${id}/${component}/post`;
@@ -44,6 +44,7 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
       next('hpf','hpf',stageConfig(p,'hpf'));next('gate','gate',stageConfig(p,'gate'));
       if(p['dynamics.position']==='pre-eq')next('dynamics','dynamics',stageConfig(p,'dynamics'));
     }
+    if(ch.type==='matrix')next('polarity','gain',{value:p['channel.matrixPolarityInverted']?-1:1});
     link(last,beforeEq(id,component));last=beforeEq(id,component);
     next('eq','eq',stageConfig(p,'eq'));
     link(last,afterEq(id,component));last=afterEq(id,component);
@@ -56,19 +57,28 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
     const from=a.sourceId.startsWith('bus:')?post(a.sourceId):a.sourceId.startsWith('fx:')?'off':a.sourceId;
     link(from,raw(ch.id));
   }
+  const sendMeters={};
   for(const s of Object.values(c.sends)){
     const p=s.parameters;
-    if(p['send.levelDb']==='-inf')continue;
-    const source=s.sourceId, tap=p['send.tap'];
+    const subgroup=p['send.subgroupAssigned']===true;
+    const metered=surfaceMeters&&(s.sourceId===state.session.selectedChannelId||(s.type==='matrixSend'&&s.destinationId===state.session.selectedChannelId));
+    if(p['send.levelDb']==='-inf'&&!subgroup&&!metered)continue;
+    const source=s.sourceId,tap=subgroup?'post-fader':p['send.tap']??p['matrixSend.tap'];
     // Channel mute gates every send in this explicitly provisional teaching profile.
-    const gain=dbToGain(p['send.levelDb'])*(p['send.muted']?0:1)*(tap==='post-fader'?1:mute(source));
-    link(tap==='post-fader'?post(source):tap==='pre-eq'?beforeEq(source):tap==='post-eq'?afterEq(source):pre(source),raw(s.destinationId),gain);
+    const gain=(subgroup?1:dbToGain(p['send.levelDb']))*(p['send.muted']?0:1)*(tap==='post-fader'?1:mute(source));
+    const dest=raw(s.destinationId),sendNode=metered?'meter:'+s.id:dest;
+    if(metered){node(sendNode);sendMeters[s.id]=sendNode;if(p['send.levelDb']!=='-inf'||subgroup)link(sendNode,dest);}
+    if(source==='main:LR'){
+      // Defined teaching fold-down: coherent L=R remains unity, no hidden normalization.
+      for(const side of ['L','R'])link(tap==='post-fader'?post(source,side):pre(source,side),sendNode,gain*.5);
+    }else link(tap==='post-fader'?post(source):tap==='pre-eq'?beforeEq(source):tap==='post-eq'?afterEq(source):pre(source),sendNode,gain);
   }
   for(const side of ['L','R']){
     processChannel({id:'main:LR',type:'main'},side,`main:LR/${side}/raw`);
   }
   for(const ch of monoSources.filter(c=>['input','aux','fxReturn','bus'].includes(c.type))){
     const p=c.channels[ch.id].parameters,theta=Math.PI*(p['channel.pan']+1)/4;
+    if(p['channel.monoAssign']&&p['channel.monoLevelDb']!=='-inf')link(post(ch.id),raw('main:C'),dbToGain(p['channel.monoLevelDb']));
     if(!p['channel.mainAssign'])continue;
     const assign=1;
     link(post(ch.id),'main:LR/L/raw',assign*Math.cos(theta));
@@ -99,10 +109,12 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
     [TAP_IDS.main]:post('main:LR','L'),
   };
   if(surfaceMeters){
+    Object.assign(meters,sendMeters);
     for(const id of surfaceChannelIds(state))meters[surfaceMeterId(id)]=post(id);
     for(const side of ['L','R'])meters[surfaceMeterId('main:LR',side)]=post('main:LR',side);
   }
-  const output=listenTarget==='main:LR'?[post('main:LR','L'),post('main:LR','R')]:[listenTarget,listenTarget];
+  const monoListen=c.channels[listenTarget]?post(listenTarget):listenTarget;
+  const output=listenTarget==='main:LR'?[post('main:LR','L'),post('main:LR','R')]:[monoListen,monoListen];
   // Pull the transitive dependencies of meters and outputs, excluding zero gains
   // only at materialization time? Keep zero edges for smooth parameter changes.
   const incoming=new Map();

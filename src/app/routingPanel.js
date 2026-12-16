@@ -79,7 +79,8 @@ export function mountRoutingPanel(store){
   const sendId=()=>`send:${$('send-source').value}>${$('send-bus').value}`;
   function showSend(){
     const p=store.getState().console.sends[sendId()].parameters;
-    $('send-level').value=String(p['send.levelDb']);$('send-tap').value=p['send.tap'];$('send-mute').checked=p['send.muted'];
+    $('send-level').value=String(p['send.levelDb']);
+    $('send-level').disabled=!!p['send.subgroupAssigned'];$('send-tap').disabled=!!p['send.subgroupAssigned'];$('send-tap').value=p['send.tap'];$('send-mute').checked=p['send.muted'];
   }
   showSend();
   for(const id of ['send-source','send-bus'])$(id).addEventListener('change',showSend);
@@ -88,7 +89,7 @@ export function mountRoutingPanel(store){
     if(raw===''|| (level!=='-inf'&&(!Number.isFinite(level)||level< -90||level>10))){$('send-status').textContent='Уровень: -inf или −90…+10 дБ.';return;}
     const tap=$('send-tap').value,muted=$('send-mute').checked,targetId=sendId();
     // Level first: a rejected cycle cannot cause partial tap/mute changes.
-    for(const [parameterId,value] of [['send.levelDb',level],['send.tap',tap],['send.muted',muted]]){
+    for(const [parameterId,value] of (store.getState().console.sends[targetId].parameters['send.subgroupAssigned']?[['send.muted',muted]]:[['send.levelDb',level],['send.tap',tap],['send.muted',muted]])){
       const res=store.dispatch({type:'parameter.set',actor:'user',targetId,parameterId,value});
       if(!res.ok){$('send-status').textContent=res.error.code+': '+res.error.message;showSend();return;}
     }

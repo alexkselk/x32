@@ -1,4 +1,4 @@
-import { createStage } from './channelDSP.js?v=05';
+import { createStage } from './channelDSP.js?v=06';
 class ChannelStage extends AudioWorkletProcessor {
   constructor(options){
     super();const {kind,config}=options.processorOptions;

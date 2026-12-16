@@ -1,3 +1,4 @@
+import { CHANNELS } from '../core/registry/entities.js';
 import { runProcessingOfflineChecks } from '../audio/engine/processingOffline.js';
 import { runSoundcheckOfflineChecks } from '../audio/engine/soundcheckOffline.js';
 import { createDemoState } from '../audio/sources/demoPreset.js';
@@ -15,7 +16,7 @@ export function mountAudioPanel(store,surface,processing) {
   const $ = id => document.getElementById(id);
   const engine = createRoutingAudioEngine({store});
   for(const [id,items,initial] of [['test-port',inputPorts,'port:local-in:01'],['listen-target',LISTEN_TARGETS,'main:LR']]){
-    for(const value of items){const option=document.createElement('option');option.value=value;option.textContent=value;$(id).append(option);}
+    for(const value of items){const option=document.createElement('option');option.value=value;option.textContent=id==='listen-target'?(CHANNELS.find(c=>c.id===value)?.label??value.replace('port:','')):value;$(id).append(option);}
     $(id).value=initial;
     $(id).addEventListener('change',()=>{engine.configure({[id==='test-port'?'testPort':'listenTarget']:$(id).value});refresh();});
   }

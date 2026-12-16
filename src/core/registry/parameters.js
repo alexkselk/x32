@@ -28,6 +28,9 @@ export const PARAMETERS = Object.freeze([
   define('channel.faderDb', channelTypes, 'number', NEG_INF, { ...level, requirementKeys: ['03:FDR-005', '08:MAIN-005'] }),
   define('channel.muted', channelTypes, 'boolean', false, { requirementKeys: ['03:CHS-001'] }),
   define('channel.mainAssign', ['input', 'aux', 'fxReturn', 'bus'], 'boolean', false, { requirementKeys: ['08:MAIN-001'] }),
+  bool('channel.monoAssign',['input','aux','fxReturn','bus']),
+  define('channel.monoLevelDb',['input','aux','fxReturn','bus'],'number',0,{...level}),
+  bool('channel.matrixPolarityInverted',['matrix']),
   define('channel.pan', ['input', 'aux', 'fxReturn', 'bus'], 'number', 0, { range: [-1, 1], requirementKeys: ['08:MAIN-003'] }),
   define('channel.trimDb', ['input'], 'number', 0, { range: [-12, 12], unit: 'dB', requirementKeys: ['05:GAIN-002', '14:AC-EXT-012'] }),
   define('channel.polarityInverted', ['input'], 'boolean', false, { requirementKeys: ['05:PRE-003'] }),
@@ -60,8 +63,10 @@ export const PARAMETERS = Object.freeze([
   define('dca.faderDb', ['dca'], 'number', 0, { ...level, requirementKeys: ['11:DCA-005'] }),
   define('dca.muted', ['dca'], 'boolean', false, { requirementKeys: ['11:DCAM-001'] }),
   define('muteGroup.active', ['muteGroup'], 'boolean', false, { requirementKeys: ['11:MGR-001'] }),
-  define('send.levelDb', ['send'], 'number', NEG_INF, { ...level, requirementKeys: ['03:SOF-006', '08:SND-007'] }),
-  define('send.muted', ['send'], 'boolean', false, { requirementKeys: ['08:SND-005'] }),
+  define('send.levelDb', ['send','matrixSend'], 'number', NEG_INF, { ...level, requirementKeys: ['03:SOF-006', '08:SND-007'] }),
+  define('send.muted', ['send','matrixSend'], 'boolean', false, { requirementKeys: ['08:SND-005'] }),
+  bool('send.subgroupAssigned',['send']),
+  enumeration('matrixSend.tap',['matrixSend'],'post-fader',['pre-fader','post-fader']),
   define('send.tap', ['send'], 'enum', 'pre-fader', { values: ['pre-eq', 'post-eq', 'pre-fader', 'post-fader'], requirementKeys: ['08:TAP-001', '08:TAP-002', '08:TAP-003', '08:TAP-004'] }),
 ]);
 const byId = new Map(PARAMETERS.map((p) => [p.parameterId, p]));

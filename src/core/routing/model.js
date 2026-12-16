@@ -70,7 +70,7 @@ export function findRoutingCycle(state){
   const edges=new Map();
   const link=(a,b)=>{if(!edges.has(a))edges.set(a,[]);edges.get(a).push(b);};
   for(const [id,a] of Object.entries(state.console.routing.inputSources))if(channels.get(a.sourceId)?.type==='bus')link(a.sourceId,id);
-  for(const s of Object.values(state.console.sends))if(s.parameters['send.levelDb']!=='-inf')link(s.sourceId,s.destinationId);
+  for(const s of Object.values(state.console.sends))if(s.parameters['send.levelDb']!=='-inf'||s.parameters['send.subgroupAssigned'])link(s.sourceId,s.destinationId);
   const done=new Set(),active=new Set(),stack=[];
   function visit(id){
     if(active.has(id))return [...stack.slice(stack.indexOf(id)),id];

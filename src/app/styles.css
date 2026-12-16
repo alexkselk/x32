@@ -212,3 +212,19 @@ header p{font-size:12px}
 .eq-controls{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (min-width:920px) and (max-height:1050px){:root{--surface-fader-h:195px}}
 @media(max-width:760px){.processing-tabs{margin-left:0}.process-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.process-eq-layout{grid-template-columns:1fr}}
+.surface-listen{display:flex;flex-direction:row;align-items:center;margin-left:auto;font-size:11px;gap:6px;color:#c7d1d8}
+.surface-listen select{max-width:175px;min-height:32px;font-size:12px;padding:4px 8px;border-color:#48535c}
+.surface-volume{margin-left:0;grid-template-columns:75px minmax(100px,165px) 36px}
+.send-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px;flex-wrap:wrap}
+.send-heading{font-size:12px;color:#bbdcd4}.send-banks{display:flex;gap:5px}
+.send-banks button[hidden],.send-slot[hidden],.send-sub[hidden]{display:none}
+.send-grid{display:grid;gap:7px}
+.send-slot{display:grid;grid-template-columns:1fr auto;gap:3px 6px;background:#111b20;border:1px solid #394b53;border-radius:5px;padding:7px;min-width:0}
+.send-label,.send-read{font-size:11px;color:#d9e8e4;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.send-slot input.process-slider{grid-column:1/-1;min-height:20px;height:20px;padding:0;border:0;background:transparent;accent-color:#91ccb3;width:100%}
+.send-meter{grid-column:1/-1;width:100%;height:8px;display:block}
+.send-actions{grid-column:1/-1;display:flex;gap:4px;align-items:center}
+.send-actions select{font-size:10px;min-height:27px;padding:3px 4px;flex:1;min-width:0;border-radius:3px}
+.send-actions button{font-size:10px;min-height:27px;padding:3px 6px;background:#29353c;color:#c8d6db;border:1px solid #475960;border-radius:3px}
+.send-mute[aria-pressed=true]{background:#923f3c;color:white;border-color:#c87770}.send-sub[aria-pressed=true]{background:#7d6030;color:#ffe1a0;border-color:#c8aa60}
+@media(max-width:850px){.send-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.surface-listen{margin-left:0}}

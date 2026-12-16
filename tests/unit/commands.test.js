@@ -142,7 +142,8 @@ test('CE-009: compatible switches retain SOF; invalid context deactivates it',()
   bank(store,'right','buses-9-16');
   assert.equal(getControlBinding(store.getState(),'right:01').targetId,'send:in:01>bus:09');
   assert.equal(store.getState().session.sof.active,true);
-  select(store,'matrix:01'); assert.equal(store.getState().session.sof.active,false);
+  select(store,'matrix:01'); assert.equal(store.getState().session.sof.active,true); // left bank still bus masters
+  bank(store,'left','inputs-1-16'); assert.equal(store.getState().session.sof.active,false);
 });
 test('CE-010: selected HA follows physical source, trim stays with logical channel',()=>{
   const initial=createInitialState();

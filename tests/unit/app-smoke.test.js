@@ -23,7 +23,7 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     await import('../../src/app/main.js');
     assert.equal(map.get('revision').textContent,'0');
     assert.equal(map.get('channel-count').textContent,'72');
-    assert.equal(map.get('send-count').textContent,'768');
+    assert.equal(map.get('send-count').textContent,'876');
     assert.equal(map.get('left-strips').children.length,16);
     assert.equal(map.get('right-strips').children.length,8);
     map.get('value').value='-7';
