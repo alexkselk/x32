@@ -1,7 +1,7 @@
 import { createInitialState } from '../../core/state/index.js';
 import { assignment } from '../../core/routing/model.js';
 import { compileRoutingPlan } from './routingPlan.js';
-import { createRoutingGraph } from './routingGraph.js';
+import { prepareRoutingContext,createRoutingGraph } from './routingGraph.js';
 import { measureSamples } from '../dsp/levels.js';
 import { MAX_LISTEN_GAIN, TEST_SIGNAL } from './testPath.js';
 
@@ -41,7 +41,7 @@ export async function runRoutingOfflineChecks(Ctx=globalThis.OfflineAudioContext
     const id=rate+' '+item.name;
     try{
       const ctx=new Ctx(2,Math.round(rate*.2),rate),state=createInitialState();item.setup(state);
-      graph=createRoutingGraph(ctx);graph.apply(compileRoutingPlan(state,{testPort:item.testPort??'port:local-in:01',listenTarget:item.listenTarget??'main:LR'}),1,{immediate:true});graph.start();
+      await prepareRoutingContext(ctx);graph=createRoutingGraph(ctx);graph.apply(compileRoutingPlan(state,{testPort:item.testPort??'port:local-in:01',listenTarget:item.listenTarget??'main:LR'}),1,{immediate:true});graph.start();
       const buffer=await ctx.startRendering();
       const match=(m,peak)=>m&&(peak===0?m.peak<1e-5:Math.abs(20*Math.log10(m.rms/(peak/Math.sqrt(2))))<.15);
       const readings=[0,1].map(i=>measureSamples(buffer.getChannelData(i).subarray(Math.round(rate*.1))));

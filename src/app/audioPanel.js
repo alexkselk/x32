@@ -1,3 +1,4 @@
+import { runProcessingOfflineChecks } from '../audio/engine/processingOffline.js';
 import { runSoundcheckOfflineChecks } from '../audio/engine/soundcheckOffline.js';
 import { createDemoState } from '../audio/sources/demoPreset.js';
 import { serializeState } from '../core/state/serialization.js';
@@ -10,7 +11,7 @@ const statusNames = { idle:'Не запущен', starting:'Запуск…', ru
   suspended:'Приостановлен', stopped:'Остановлен', fault:'Ошибка аудио' };
 const formatDb = value => value === -Infinity ? '−∞' : value.toFixed(1);
 
-export function mountAudioPanel(store,surface) {
+export function mountAudioPanel(store,surface,processing) {
   const $ = id => document.getElementById(id);
   const engine = createRoutingAudioEngine({store});
   for(const [id,items,initial] of [['test-port',inputPorts,'port:local-in:01'],['listen-target',LISTEN_TARGETS,'main:LR']]){
@@ -34,6 +35,7 @@ export function mountAudioPanel(store,surface) {
     $('test-port').disabled=engine.getRoutingOptions().sourceMode==='demo';
     surface?.setDemoMode(engine.getRoutingOptions().sourceMode==='demo');
     surface?.renderMeters(telemetry);
+    processing?.renderMeters(telemetry);
     $('audio-stop').disabled = !['starting','running','suspended'].includes(telemetry.status);
     for (const key of meterKeys) {
       const reading = telemetry.valid ? telemetry.taps[TAP_IDS[key]] : null;
@@ -50,7 +52,7 @@ export function mountAudioPanel(store,surface) {
       }
     }
     const selected=store.getState().session.selectedChannelId;
-    $('meter-label-input').textContent=selected+' · Pre'+(selected==='main:LR'?' L':'');
+    $('meter-label-input').textContent=selected+' · Pre EQ'+(selected==='main:LR'?' L':'');
     $('meter-label-channel').textContent=selected+' · Post'+(selected==='main:LR'?' L':'');
     const patchWarning='';
     $('audio-telemetry').textContent = telemetry.error
@@ -120,7 +122,7 @@ export function mountAudioPanel(store,surface) {
     $('audio-offline-details').replaceChildren();
     try {
       const report=await runRoutingOfflineChecks();
-      if(report.available){const extra=await runSoundcheckOfflineChecks();report.results.push(...extra.results);}
+      if(report.available){const extra=await runSoundcheckOfflineChecks();report.results.push(...extra.results);const processing=await runProcessingOfflineChecks();report.results.push(...processing.results);}
       if(!report.available){$('audio-offline-result').textContent='OfflineAudioContext недоступен.';return;}
       const passed=report.results.filter(x=>x.passed).length;
       $('audio-offline-result').textContent=`${passed}/${report.results.length} PCM-проверок пройдено.`;

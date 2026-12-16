@@ -1,3 +1,4 @@
+import { stageConfig } from '../dsp/channelDSP.js';
 import { surfaceChannelIds,surfaceMeterId } from '../../core/selectors/surface.js';
 import { SOURCE_MODES, sourcePortsFor } from '../sources/virtualSources.js';
 import { CHANNELS, PORTS, pad } from '../../core/registry/entities.js';
@@ -12,6 +13,8 @@ export const DEFAULT_ROUTING_OPTIONS=Object.freeze({testPort:'port:local-in:01',
 const pre=(id,component='mono')=>`${id}/${component}/pre`;
 const post=(id,component='mono')=>`${id}/${component}/post`;
 const raw=id=>`${id}/raw`;
+const beforeEq=(id,component='mono')=>`${id}/${component}/pre-eq`;
+const afterEq=(id,component='mono')=>`${id}/${component}/post-eq`;
 const monoSources=CHANNELS.filter(c=>['input','aux','fxReturn','bus','matrix','main'].includes(c.type)&&c.signalChannels===1);
 const inputs=monoSources.filter(c=>['input','aux','fxReturn'].includes(c.type));
 // The complete logical graph is compiled; browser materializes only upstream nodes
@@ -23,16 +26,31 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
   if(!inputPorts.includes(testPort)||!LISTEN_TARGETS.includes(listenTarget))throw new Error('Invalid virtual test source/monitor');
   const cycle=findRoutingCycle(state);if(cycle)throw new Error('Routing cycle: '+cycle.join(' → '));
   const c=state.console,r=c.routing;
-  const nodes=new Map(),edges=[];
+  const nodes=new Map(),edges=[],effects={};
   const node=(id,delay=0)=>{if(!nodes.has(id))nodes.set(id,{id,delay});return id;};
   const link=(from,to,gain=1)=>{node(from);node(to);edges.push({from,to,gain});};
   const volume=id=>dbToGain(c.channels[id].parameters['channel.faderDb']);
   const mute=id=>selectEffectiveMute(state,id).muted?0:1;
-  for(const port of inputPorts)node(port);
+  const stage=(id,kind,config)=>{node(id);effects[id]={kind,config};return id;};
+  const gainStage=(id,value)=>stage(id,'gain',{value});
+  for(const port of inputPorts){node(port);const ha=c.headAmps[port];if(ha)gainStage(port,dbToGain(ha.parameters['headAmp.gainDb']));}
   node('off');node('monitor:L');node('monitor:R');node('talkback');
-  for(const ch of monoSources){
-    const id=ch.id;node(raw(id));link(raw(id),pre(id));link(pre(id),post(id),volume(id)*mute(id));
+  function processChannel(ch,component='mono',input=raw(ch.id)){
+    const id=ch.id,p=c.channels[id].parameters;
+    let last=input;
+    function next(name,kind,config){const n=stage(id+'/'+component+'/'+name,kind,config);link(last,n);last=n;}
+    if(ch.type==='input'){
+      next('trim','gain',{value:dbToGain(p['channel.trimDb'])*(p['channel.polarityInverted']?-1:1)});
+      next('hpf','hpf',stageConfig(p,'hpf'));next('gate','gate',stageConfig(p,'gate'));
+      if(p['dynamics.position']==='pre-eq')next('dynamics','dynamics',stageConfig(p,'dynamics'));
+    }
+    link(last,beforeEq(id,component));last=beforeEq(id,component);
+    next('eq','eq',stageConfig(p,'eq'));
+    link(last,afterEq(id,component));last=afterEq(id,component);
+    if(ch.type==='input'&&p['dynamics.position']==='post-eq')next('dynamics','dynamics',stageConfig(p,'dynamics'));
+    link(last,pre(id,component));link(pre(id,component),post(id,component),volume(id)*mute(id));
   }
+  for(const ch of monoSources)processChannel(ch);
   for(const ch of inputs){
     const a=resolveChannelSource(state,ch.id);
     const from=a.sourceId.startsWith('bus:')?post(a.sourceId):a.sourceId.startsWith('fx:')?'off':a.sourceId;
@@ -42,27 +60,26 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
     const p=s.parameters;
     if(p['send.levelDb']==='-inf')continue;
     const source=s.sourceId, tap=p['send.tap'];
-    // While EQ/insert are not implemented, their taps coincide with pre-fader.
     // Channel mute gates every send in this explicitly provisional teaching profile.
     const gain=dbToGain(p['send.levelDb'])*(p['send.muted']?0:1)*(tap==='post-fader'?1:mute(source));
-    link(tap==='post-fader'?post(source):pre(source),raw(s.destinationId),gain);
+    link(tap==='post-fader'?post(source):tap==='pre-eq'?beforeEq(source):tap==='post-eq'?afterEq(source):pre(source),raw(s.destinationId),gain);
   }
   for(const side of ['L','R']){
-    node(pre('main:LR',side));link(pre('main:LR',side),post('main:LR',side),volume('main:LR')*mute('main:LR'));
+    processChannel({id:'main:LR',type:'main'},side,`main:LR/${side}/raw`);
   }
   for(const ch of monoSources.filter(c=>['input','aux','fxReturn','bus'].includes(c.type))){
     const p=c.channels[ch.id].parameters,theta=Math.PI*(p['channel.pan']+1)/4;
     if(!p['channel.mainAssign'])continue;
     const assign=1;
-    link(post(ch.id),pre('main:LR','L'),assign*Math.cos(theta));
-    link(post(ch.id),pre('main:LR','R'),assign*Math.sin(theta));
+    link(post(ch.id),'main:LR/L/raw',assign*Math.cos(theta));
+    link(post(ch.id),'main:LR/R/raw',assign*Math.sin(theta));
   }
   function outputSignal(a){
     const id=a.sourceId;
     if(id==='off'||id==='talkback')return id;
     if(id==='monitor')return 'monitor:'+a.component;
-    if(a.tap==='input'&&id!=='main:LR')return raw(id);
-    return a.tap==='post-fader'?post(id,a.component):pre(id,a.component);
+    if(a.tap==='input')return id==='main:LR'?`main:LR/${a.component}/raw`:raw(id);
+    return a.tap==='post-fader'?post(id,a.component):a.tap==='pre-eq'?beforeEq(id,a.component):pre(id,a.component);
   }
   for(const assignments of [r.outputAssignments,r.auxAssignments,r.p16Assignments]){
     for(const [id,a] of Object.entries(assignments)){
@@ -77,7 +94,7 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
   const selected=state.session.selectedChannelId;
   const channel=selected==='main:LR'?'main:LR':selected,comp=selected==='main:LR'?'L':'mono';
   const meters={
-    [TAP_IDS.input]:pre(channel,comp),
+    [TAP_IDS.input]:beforeEq(channel,comp),
     [TAP_IDS.channel]:post(channel,comp),
     [TAP_IDS.main]:post('main:LR','L'),
   };
@@ -95,6 +112,7 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
   for(const id of [...Object.values(meters),...output])visit(id);
   const materialNodes=[...nodes.values()].filter(n=>keep.has(n.id));
   const materialEdges=edges.filter(e=>keep.has(e.from)&&keep.has(e.to));
-  return {nodes:materialNodes,edges:materialEdges,meters,output,testPort,listenTarget,sourceMode,sourcePorts,
+  const materialEffects=Object.fromEntries(Object.entries(effects).filter(([id])=>keep.has(id)));
+  return {effects:materialEffects,selectedChannel:channel,nodes:materialNodes,edges:materialEdges,meters,output,testPort,listenTarget,sourceMode,sourcePorts,
     totalNodes:nodes.size,totalEdges:edges.length};
 }

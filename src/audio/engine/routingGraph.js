@@ -5,15 +5,23 @@ import { METER_WINDOW, SMOOTH_SECONDS } from './testGraph.js';
 
 export const MAX_DEMO_LISTEN_GAIN=.20; // same final sample ceiling; louder monitor for musical stems
 const shape=Float32Array.from({length:4097},(_,i)=>Math.max(-OUTPUT_PEAK_CEILING,Math.min(OUTPUT_PEAK_CEILING,2*i/4096-1)));
-const topology=plan=>JSON.stringify([plan.nodes,plan.edges.map(e=>[e.from,e.to]),plan.meters,plan.output,plan.sourceMode,plan.sourcePorts]);
+// The worklet must be registered before any graph is materialized. Node tests use
+// bypassed stages only, with the explicit contract-stub fallback.
+const prepared=new WeakSet();
+export async function prepareRoutingContext(context){
+  if(!context.audioWorklet||typeof globalThis.AudioWorkletNode!=='function')throw new Error('Для обработки каналов нужен AudioWorklet (HTTPS и современный браузер).');
+  if(!prepared.has(context)){await context.audioWorklet.addModule(new URL('../dsp/channelWorklet.js?v=05',import.meta.url));prepared.add(context);}
+}
+const topology=plan=>JSON.stringify([plan.nodes,plan.edges.map(e=>[e.from,e.to]),plan.meters,plan.output,plan.sourceMode,plan.sourcePorts,Object.entries(plan.effects??{}).map(([id,e])=>[id,e.kind])]);
 export function createRoutingGraph(context){
   let nodes=[],sources=[],active=false,disposed=false,key=null,edgeGains=[],volumeGains=[],values=[],meters={},readyAt=Infinity,delay=0;
-  const buffers=new Map();let mode=null,epoch=null;
+  const buffers=new Map();let mode=null,epoch=null,stages=new Map(),selectedChannel=null;
   const make=fn=>{const n=fn();nodes.push(n);return n;};
   const gain=(v=1)=>{const n=make(()=>context.createGain());n.gain.value=v;n.channelCount=1;n.channelCountMode='explicit';return n;};
   const clear=()=>{
     for(const source of sources){try{source.stop();}catch{}}
     for(const n of nodes.reverse()){try{n.disconnect();}catch{}}
+    for(const stage of stages.values()){if(stage.node.port){stage.node.port.postMessage({dispose:true});stage.node.port.close();}}stages.clear();
     nodes=[];sources=[];edgeGains=[];volumeGains=[];values=[];meters={};key=null;
   };
   function meter(id,from){
@@ -24,7 +32,21 @@ export function createRoutingGraph(context){
   function rebuild(plan){
     clear();const map=new Map();
     for(const {id,delay:seconds} of plan.nodes){
-      if(seconds){const n=make(()=>context.createDelay(.5));n.delayTime.value=seconds;map.set(id,n);}
+      const effect=plan.effects?.[id];
+      if(effect){
+        let n;
+        if(effect.kind==='gain') n=gain(effect.config.value);
+        else if(prepared.has(context)){
+          n=make(()=>new AudioWorkletNode(context,'x32-channel-stage',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit',processorOptions:effect}));
+        }else{
+          if(context.audioWorklet||effect.config.enabled)throw new Error('AudioWorklet not prepared');
+          n=gain(); // bypass-only Node contract stub
+        }
+        const stage={node:n,kind:effect.kind,config:JSON.stringify(effect.config),reduction:null,error:false};stages.set(id,stage);
+        if(n.port)n.onprocessorerror=()=>{stage.error=true;};
+        if(n.port)n.port.onmessage=e=>{if(Number.isFinite(e.data?.gainReductionDb))stage.reduction=e.data.gainReductionDb;};
+        map.set(id,n);
+      }else if(seconds){const n=make(()=>context.createDelay(.5));n.delayTime.value=seconds;map.set(id,n);}
       else map.set(id,gain());
     }
     for(const edge of plan.edges){
@@ -72,6 +94,17 @@ export function createRoutingGraph(context){
       const next=[...plan.edges.map(e=>e.gain),...volumeGains.map(()=>(plan.sourceMode==='demo'?MAX_DEMO_LISTEN_GAIN:MAX_LISTEN_GAIN)*level)];
       if(next.some(v=>!Number.isFinite(v)||v<0||v>10**.5))throw new Error('Unsafe gain');
       let changed=changedTopology;const now=context.currentTime;
+      selectedChannel=plan.selectedChannel;
+      for(const [id,e] of Object.entries(plan.effects??{})){
+        const stage=stages.get(id),config=JSON.stringify(e.config);if(stage.config===config)continue;
+        changed=true;stage.config=config;stage.reduction=null;
+        if(e.kind==='gain'){
+          const p=stage.node.gain;
+          if(immediate){p.cancelScheduledValues(now);p.setValueAtTime(e.config.value,now);}
+          else{if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(now);else{const v=p.value;p.cancelScheduledValues(now);p.setValueAtTime(v,now);}p.linearRampToValueAtTime(e.config.value,now+SMOOTH_SECONDS);}
+        }else if(stage.node.port)stage.node.port.postMessage(e.config);
+        else if(e.config.enabled)throw new Error('AudioWorklet not prepared');
+      }
       [...edgeGains,...volumeGains].forEach((n,i)=>{
         if(values[i]===next[i])return;
         changed=true;const p=n.gain;
@@ -96,8 +129,13 @@ export function createRoutingGraph(context){
     isReady(){return active&&!disposed&&key!==null&&context.currentTime>=readyAt;},
     measure(){
       if(!this.isReady())return null;
+      if([...stages.values()].some(s=>s.error))throw new Error('Ошибка DSP AudioWorklet');
       const out={};
       for(const [id,m] of Object.entries(meters)){m.node.getFloatTimeDomainData(m.samples);const v=measureSamples(m.samples);if(!v)return null;out[id]=v;}
+      for(const kind of ['gate','dynamics']){
+        const stage=stages.get(selectedChannel+'/mono/'+kind);
+        if(stage?.reduction!==null&&stage?.reduction!==undefined)out['processing:'+kind]={gainReductionDb:stage.reduction};
+      }
       return out;
     },
     dispose(){if(!disposed){disposed=true;clear();buffers.clear();}},

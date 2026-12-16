@@ -1,3 +1,4 @@
+import { mountChannelPanel } from './channelPanel.js';
 import { createConsoleStore, serializeState } from '../core/state/index.js';
 import { CHANNELS, BANKS, pad } from '../core/registry/entities.js';
 import { deriveSofMode, getControlBinding } from '../core/selectors/index.js';
@@ -120,5 +121,6 @@ const surface=mountFaderSurface(store);
 store.subscribe(render);
 render(store.getState());
 status('Модель и Command Engine готовы.');
-mountAudioPanel(store,surface);
+const processing=mountChannelPanel(store);
+mountAudioPanel(store,surface,processing);
 mountRoutingPanel(store);

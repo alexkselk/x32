@@ -1,3 +1,4 @@
+import { parametersFor } from '../registry/parameters.js';
 import { initialRouting, assignment, inputPorts } from '../routing/model.js';
 import { validateState } from './validateState.js';
 
@@ -23,6 +24,7 @@ export function deserializeState(json) {
   try { value = JSON.parse(json); }
   catch { throw new SnapshotError('Malformed JSON'); }
   if(value?.schemaVersion===1) value=migrateV1(value);
+  if(value?.schemaVersion===2) value=migrateV2(value);
   return requireValid(value);
 }
 
@@ -50,4 +52,15 @@ function migrateV1(value){
   }
   fresh.xlrPatch=old.xlrPatch;fresh.fxInputRoutes=old.fxInputRoutes;
   return {...value,schemaVersion:2,console:{...value.console,routing:fresh}};
+}
+
+const newParameter=id=>id.startsWith('eq.')||id.startsWith('gate.')||id.startsWith('dynamics.')||id.startsWith('channel.hpf');
+function migrateV2(value){
+  // Only additive schema-3 fields; canonical validator still rejects all other omissions/unknowns.
+  for(const ch of Object.values(value.console?.channels??{})){
+    if(!ch?.parameters||Object.getPrototypeOf(ch.parameters)!==Object.prototype)continue;
+    for(const p of parametersFor(ch.type))if(newParameter(p.parameterId)&&!Object.hasOwn(ch.parameters,p.parameterId))
+      ch.parameters[p.parameterId]=p.defaultValue;
+  }
+  return {...value,schemaVersion:3};
 }

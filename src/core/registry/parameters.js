@@ -12,6 +12,17 @@ function define(parameterId, targetTypes, valueType, defaultValue, options = {})
     ...rest,
   });
 }
+const inputOnly=['input'], eqSix=['bus','matrix','main'];
+const num=(id,types,d,min,max,unit,step=1)=>define(id,types,'number',d,{range:[min,max],unit,step});
+const bool=(id,types,d=false)=>define(id,types,'boolean',d);
+const enumeration=(id,types,d,values)=>define(id,types,'enum',d,{values});
+const bandParams=Array.from({length:6},(_,i)=>{
+  const id='eq.'+(i+1)+'.',types=i<4?channelTypes:eqSix;
+  // Independent band identifiers; first four exist on input channels, six on outputs.
+  return [enumeration(id+'type',types,i===0?'low-shelf':i===3?'high-shelf':'peak',['low-cut','low-shelf','peak','veq','high-shelf','high-cut']),
+    num(id+'frequencyHz',types,[100,400,1600,8000,3200,12000][i],20,20000,'Hz'),
+    num(id+'gainDb',types,0,-15,15,'dB',.1),num(id+'q',types,1,.1,10,'',.1)];
+}).flat();
 const level = { range: [-90, 10], unit: 'dB', scale: 'fader', allowsNegativeInfinity: true };
 export const PARAMETERS = Object.freeze([
   define('channel.faderDb', channelTypes, 'number', NEG_INF, { ...level, requirementKeys: ['03:FDR-005', '08:MAIN-005'] }),
@@ -22,6 +33,30 @@ export const PARAMETERS = Object.freeze([
   define('channel.polarityInverted', ['input'], 'boolean', false, { requirementKeys: ['05:PRE-003'] }),
   define('headAmp.gainDb', ['headAmp'], 'number', 0, { range: [-12, 60], unit: 'dB', requirementKeys: ['05:GAIN-001'] }),
   define('headAmp.phantomEnabled', ['headAmp'], 'boolean', false, { requirementKeys: ['05:PRE-002'] }),
+  bool('channel.hpfEnabled',inputOnly),
+  num('channel.hpfHz',inputOnly,80,20,400,'Hz'),
+  bool('eq.enabled',channelTypes),
+  ...bandParams,
+  bool('gate.enabled',inputOnly),
+  enumeration('gate.mode',inputOnly,'gate',['gate','ducker','exp2','exp3','exp4']),
+  num('gate.thresholdDb',inputOnly,-45,-80,0,'dB',.1),
+  num('gate.rangeDb',inputOnly,40,0,80,'dB',.1),
+  num('gate.attackMs',inputOnly,5,.1,120,'ms',.1),
+  num('gate.holdMs',inputOnly,30,0,2000,'ms'),
+  num('gate.releaseMs',inputOnly,100,5,4000,'ms'),
+  bool('dynamics.enabled',inputOnly),
+  enumeration('dynamics.mode',inputOnly,'compressor',['compressor','expander']),
+  num('dynamics.thresholdDb',inputOnly,-24,-60,0,'dB',.1),
+  num('dynamics.ratio',inputOnly,4,1,20,':1',.1),
+  num('dynamics.attackMs',inputOnly,10,.1,120,'ms',.1),
+  num('dynamics.holdMs',inputOnly,0,0,2000,'ms'),
+  num('dynamics.releaseMs',inputOnly,100,5,4000,'ms'),
+  enumeration('dynamics.detector',inputOnly,'peak',['peak','rms']),
+  enumeration('dynamics.envelope',inputOnly,'log',['log','linear']),
+  num('dynamics.makeupDb',inputOnly,0,-12,24,'dB',.1),
+  num('dynamics.mix',inputOnly,100,0,100,'%',1),
+  num('dynamics.kneeDb',inputOnly,0,0,12,'dB',3),
+  enumeration('dynamics.position',inputOnly,'post-eq',['pre-eq','post-eq']),
   define('dca.faderDb', ['dca'], 'number', 0, { ...level, requirementKeys: ['11:DCA-005'] }),
   define('dca.muted', ['dca'], 'boolean', false, { requirementKeys: ['11:DCAM-001'] }),
   define('muteGroup.active', ['muteGroup'], 'boolean', false, { requirementKeys: ['11:MGR-001'] }),

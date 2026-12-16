@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>X32 Training Simulator — Mixer Surface</title>
-  <link rel="stylesheet" href="./src/app/styles.css?v=04.3">
+  <title>X32 Training Simulator — Channel Processing</title>
+  <link rel="stylesheet" href="./src/app/styles.css?v=05">
 </head>
 <body>
   <main>
     <header>
       <div>
         <h1>X32 Training Simulator</h1>
-        <p>Digital mixing console · Virtual Soundcheck</p>
+        <p>Digital mixing console · Virtual Soundcheck · Channel Processing</p>
       </div>
       <div class="revision"><span>Ревизия</span><strong id="revision">0</strong></div>
     </header>
@@ -42,6 +42,14 @@
         </div>
       </div>
       <p class="surface-hint" id="sof-mode"></p>
+      <section class="processing-panel" aria-label="Обработка выбранного канала">
+        <div class="processing-top">
+          <div class="process-channel"><span>SELECT</span><strong id="processing-selected">CH 1</strong></div>
+          <div class="process-input"><span>PRE EQ</span><meter id="processing-input-bar" min="-60" max="0" value="-60"></meter><output id="processing-input-level">—</output></div>
+          <div id="processing-tabs" class="processing-tabs"></div>
+        </div>
+        <div id="processing-pages"></div>
+      </section>
       <div class="surface-chassis">
         <div class="surface-scroll" aria-label="Левый и правый банки фейдеров" tabindex="0">
           <section class="surface-bank" aria-label="Левый банк">
@@ -140,49 +148,52 @@
       <div><strong id="fx-count">—</strong><span>FX слоты</span></div>
     </div>
     </details>
-    <footer>Профиль разработки, не заводская конфигурация X32. Виртуальные порты; FX, Matrix, Main C, Monitor, Talkback, HA/Trim, EQ, Dynamics и DCA gain пока не озвучены. Точки Input/Pre-EQ/Pre-Fader совпадают до реализации DSP.</footer>
+    <footer>Профиль разработки, не заводская конфигурация X32. Виртуальные порты; FX, Matrix routing, Main C, Monitor, Talkback и DCA gain в разработке. HA/Trim, HPF, EQ и динамика — учебные алгоритмы, не измеренная модель X32. Sidechain, Auto, Link и Insert пока не реализованы.</footer>
     <noscript>Для работы модели включите JavaScript.</noscript>
   </main>
   <script type="importmap">
 {
   "imports": {
-    "./src/app/audioPanel.js": "./src/app/audioPanel.js?v=04.3",
-    "./src/app/demoMixer.js": "./src/app/demoMixer.js?v=04.3",
-    "./src/app/faderScale.js": "./src/app/faderScale.js?v=04.3",
-    "./src/app/faderSurface.js": "./src/app/faderSurface.js?v=04.3",
-    "./src/app/main.js": "./src/app/main.js?v=04.3",
-    "./src/app/routingPanel.js": "./src/app/routingPanel.js?v=04.3",
-    "./src/audio/dsp/levels.js": "./src/audio/dsp/levels.js?v=04.3",
-    "./src/audio/engine/audioEngine.js": "./src/audio/engine/audioEngine.js?v=04.3",
-    "./src/audio/engine/offlineCheck.js": "./src/audio/engine/offlineCheck.js?v=04.3",
-    "./src/audio/engine/routingEngine.js": "./src/audio/engine/routingEngine.js?v=04.3",
-    "./src/audio/engine/routingGraph.js": "./src/audio/engine/routingGraph.js?v=04.3",
-    "./src/audio/engine/routingOffline.js": "./src/audio/engine/routingOffline.js?v=04.3",
-    "./src/audio/engine/routingPlan.js": "./src/audio/engine/routingPlan.js?v=04.3",
-    "./src/audio/engine/soundcheckOffline.js": "./src/audio/engine/soundcheckOffline.js?v=04.3",
-    "./src/audio/engine/testGraph.js": "./src/audio/engine/testGraph.js?v=04.3",
-    "./src/audio/engine/testPath.js": "./src/audio/engine/testPath.js?v=04.3",
-    "./src/audio/index.js": "./src/audio/index.js?v=04.3",
-    "./src/audio/sources/demoPreset.js": "./src/audio/sources/demoPreset.js?v=04.3",
-    "./src/audio/sources/virtualSources.js": "./src/audio/sources/virtualSources.js?v=04.3",
-    "./src/core/commands/commandRules.js": "./src/core/commands/commandRules.js?v=04.3",
-    "./src/core/commands/index.js": "./src/core/commands/index.js?v=04.3",
-    "./src/core/registry/entities.js": "./src/core/registry/entities.js?v=04.3",
-    "./src/core/registry/parameters.js": "./src/core/registry/parameters.js?v=04.3",
-    "./src/core/registry/profile.js": "./src/core/registry/profile.js?v=04.3",
-    "./src/core/routing/model.js": "./src/core/routing/model.js?v=04.3",
-    "./src/core/routing/preview.js": "./src/core/routing/preview.js?v=04.3",
-    "./src/core/selectors/bindings.js": "./src/core/selectors/bindings.js?v=04.3",
-    "./src/core/selectors/index.js": "./src/core/selectors/index.js?v=04.3",
-    "./src/core/selectors/surface.js": "./src/core/selectors/surface.js?v=04.3",
-    "./src/core/state/index.js": "./src/core/state/index.js?v=04.3",
-    "./src/core/state/initialState.js": "./src/core/state/initialState.js?v=04.3",
-    "./src/core/state/serialization.js": "./src/core/state/serialization.js?v=04.3",
-    "./src/core/state/store.js": "./src/core/state/store.js?v=04.3",
-    "./src/core/state/validateState.js": "./src/core/state/validateState.js?v=04.3"
+    "./src/app/audioPanel.js": "./src/app/audioPanel.js?v=05",
+    "./src/app/demoMixer.js": "./src/app/demoMixer.js?v=05",
+    "./src/app/faderScale.js": "./src/app/faderScale.js?v=05",
+    "./src/app/faderSurface.js": "./src/app/faderSurface.js?v=05",
+    "./src/app/main.js": "./src/app/main.js?v=05",
+    "./src/app/routingPanel.js": "./src/app/routingPanel.js?v=05",
+    "./src/audio/dsp/levels.js": "./src/audio/dsp/levels.js?v=05",
+    "./src/audio/engine/audioEngine.js": "./src/audio/engine/audioEngine.js?v=05",
+    "./src/audio/engine/offlineCheck.js": "./src/audio/engine/offlineCheck.js?v=05",
+    "./src/audio/engine/processingOffline.js": "./src/audio/engine/processingOffline.js?v=05",
+    "./src/audio/engine/routingEngine.js": "./src/audio/engine/routingEngine.js?v=05",
+    "./src/audio/engine/routingGraph.js": "./src/audio/engine/routingGraph.js?v=05",
+    "./src/audio/engine/routingOffline.js": "./src/audio/engine/routingOffline.js?v=05",
+    "./src/audio/engine/routingPlan.js": "./src/audio/engine/routingPlan.js?v=05",
+    "./src/audio/engine/soundcheckOffline.js": "./src/audio/engine/soundcheckOffline.js?v=05",
+    "./src/audio/engine/testGraph.js": "./src/audio/engine/testGraph.js?v=05",
+    "./src/audio/engine/testPath.js": "./src/audio/engine/testPath.js?v=05",
+    "./src/audio/index.js": "./src/audio/index.js?v=05",
+    "./src/audio/sources/demoPreset.js": "./src/audio/sources/demoPreset.js?v=05",
+    "./src/audio/sources/virtualSources.js": "./src/audio/sources/virtualSources.js?v=05",
+    "./src/core/commands/commandRules.js": "./src/core/commands/commandRules.js?v=05",
+    "./src/core/commands/index.js": "./src/core/commands/index.js?v=05",
+    "./src/core/registry/entities.js": "./src/core/registry/entities.js?v=05",
+    "./src/core/registry/parameters.js": "./src/core/registry/parameters.js?v=05",
+    "./src/core/registry/profile.js": "./src/core/registry/profile.js?v=05",
+    "./src/core/routing/model.js": "./src/core/routing/model.js?v=05",
+    "./src/core/routing/preview.js": "./src/core/routing/preview.js?v=05",
+    "./src/core/selectors/bindings.js": "./src/core/selectors/bindings.js?v=05",
+    "./src/core/selectors/index.js": "./src/core/selectors/index.js?v=05",
+    "./src/core/selectors/surface.js": "./src/core/selectors/surface.js?v=05",
+    "./src/core/state/index.js": "./src/core/state/index.js?v=05",
+    "./src/core/state/initialState.js": "./src/core/state/initialState.js?v=05",
+    "./src/core/state/serialization.js": "./src/core/state/serialization.js?v=05",
+    "./src/core/state/store.js": "./src/core/state/store.js?v=05",
+    "./src/core/state/validateState.js": "./src/core/state/validateState.js?v=05",
+    "./src/app/channelPanel.js": "./src/app/channelPanel.js?v=05",
+    "./src/audio/dsp/channelDSP.js": "./src/audio/dsp/channelDSP.js?v=05"
   }
 }
   </script>
-  <script type="module" src="./src/app/main.js?v=04.3"></script>
+  <script type="module" src="./src/app/main.js?v=05"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@ async function closeContext(context) {
 }
 
 /** Browser-only runtime. Context is created solely by explicit start(). */
-export function createAudioEngine({ store, createContext = makeContext, compilePlan = compileTestPath, createGraph = createTestGraph, scope = TEST_PATH_ID } = {}) {
+export function createAudioEngine({ store, createContext = makeContext, compilePlan = compileTestPath, createGraph = createTestGraph, prepareContext = null, scope = TEST_PATH_ID } = {}) {
   if (typeof store?.getState !== 'function' || typeof store.subscribe !== 'function' || typeof createContext !== 'function')
     throw new TypeError('Audio engine requires a console store and context factory');
 
@@ -63,19 +63,20 @@ export function createAudioEngine({ store, createContext = makeContext, compileP
     const ticket = ++generation;
     lifecycle = 'starting';
     faultMessage = null;
-    let resume;
+    let resume, preparation;
     try {
       if (context?.state === 'closed') detach();
       if (!context) {
         context = createContext();
         graph = createGraph(context);
+        preparation=prepareContext?.(context);
       }
       resume = context.resume();
     } catch (error) {
       fault(error);
       return Promise.resolve(getStatus());
     }
-    const task = Promise.resolve(resume).then(() => {
+    const task = Promise.all([resume,preparation]).then(() => {
       if (ticket !== generation) return getStatus();
       if (context.state !== 'running') throw new Error('AudioContext не перешёл в running');
       schedule(store.getState());

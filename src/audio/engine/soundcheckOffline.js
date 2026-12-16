@@ -2,7 +2,7 @@ import { generateDemoStems,generateNoise,DEMO_TRACKS } from '../sources/virtualS
 import { createDemoState } from '../sources/demoPreset.js';
 import { createInitialState } from '../../core/state/initialState.js';
 import { compileRoutingPlan } from './routingPlan.js';
-import { createRoutingGraph,MAX_DEMO_LISTEN_GAIN } from './routingGraph.js';
+import { prepareRoutingContext,createRoutingGraph,MAX_DEMO_LISTEN_GAIN } from './routingGraph.js';
 import { MAX_LISTEN_GAIN,OUTPUT_PEAK_CEILING } from './testPath.js';
 import { dbToGain } from '../dsp/levels.js';
 
@@ -46,7 +46,7 @@ export async function runSoundcheckOfflineChecks(Ctx=globalThis.OfflineAudioCont
           const ref=generateNoise(mode,sampleRate);
           for(const data of expected)for(let i=0;i<count;i++)data[i]=clamp(ref[i]*MAX_LISTEN_GAIN/Math.sqrt(2));
         }
-        graph=createRoutingGraph(ctx);graph.apply(compileRoutingPlan(state,{testPort:'port:local-in:01',listenTarget,sourceMode:mode}),1,{immediate:true});graph.start();
+        await prepareRoutingContext(ctx);graph=createRoutingGraph(ctx);graph.apply(compileRoutingPlan(state,{testPort:'port:local-in:01',listenTarget,sourceMode:mode}),1,{immediate:true});graph.start();
         const rendered=await ctx.startRendering(),skip=256;
         const comparisons=[0,1].map(i=>evaluate(rendered.getChannelData(i).subarray(skip),expected[i].subarray(skip)));
         results.push({id,passed:comparisons.every(c=>c.passed),comparisons});

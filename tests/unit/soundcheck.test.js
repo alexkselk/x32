@@ -37,8 +37,8 @@ test('VS-003: white/pink deterministic, finite noise with distinct temporal stru
 test('VS-004: demo preset is a valid independent console scene; all 16 sources reach stereo master',()=>{
   const s=createDemoState(),p=compileRoutingPlan(s,{testPort:'port:local-in:01',listenTarget:'main:LR',sourceMode:'demo'});
   assert.equal(validateState(s).ok,true);assert.equal(p.sourcePorts.length,16);
-  assert.equal(p.edges.filter(e=>e.to==='main:LR/L/pre').length,16);
-  assert.equal(p.edges.filter(e=>e.to==='main:LR/R/pre').length,16);
+  assert.equal(p.edges.filter(e=>e.to==='main:LR/L/raw').length,16);
+  assert.equal(p.edges.filter(e=>e.to==='main:LR/R/raw').length,16);
   for(const t of DEMO_TRACKS)assert.ok(p.edges.some(e=>e.from===t.port&&e.to===t.channelId+'/raw'));
   const st=createConsoleStore({initialState:s});
   const r=st.dispatch({type:'parameter.set',actor:'user',targetId:'in:09',parameterId:'channel.muted',value:true});assert.equal(r.ok,true);

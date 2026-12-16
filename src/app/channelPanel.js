@@ -1,0 +1,135 @@
+import { selectParameter } from '../core/selectors/bindings.js';
+import { resolveChannelSource } from '../core/routing/model.js';
+import { findParameter } from '../core/registry/parameters.js';
+import { bandCoefficients,responseDb,readBands } from '../audio/dsp/channelDSP.js';
+import { TAP_IDS } from '../audio/engine/testPath.js';
+
+const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
+const format=(v,unit='')=>v===-Infinity?'−∞ '+unit:typeof v==='number'?Number(v.toFixed(1))+(unit?' '+unit:''):String(v);
+const types={'low-cut':'Low Cut','low-shelf':'Low Shelf','peak':'PEQ','veq':'VEQ','high-shelf':'High Shelf','high-cut':'High Cut',gate:'Gate',ducker:'Ducker',exp2:'Expander 2:1',exp3:'Expander 3:1',exp4:'Expander 4:1',compressor:'Compressor',expander:'Expander',rms:'RMS',log:'Log',linear:'Linear','pre-eq':'Pre EQ','post-eq':'Post EQ'};
+export function mountChannelPanel(store){
+  const $=id=>document.getElementById(id);
+  const title=$('processing-selected'),inputLevel=$('processing-input-level'),inputBar=$('processing-input-bar');
+  const controls=[],tabs=[],pages={};let current='preamp',band=0,rate=48000,selected=null;
+  const state=()=>store.getState(),channel=s=>s.console.channels[s.session.selectedChannelId];
+  const bind=(s,id,physical=false)=>{
+    const target=physical?resolveChannelSource(s,s.session.selectedChannelId)?.sourceId:s.session.selectedChannelId;
+    if(physical&&channel(s).type!=='input')return null;
+    return target?selectParameter(s,target,id):null;
+  };
+  function add(host,label,getId,{physical=false,scale='linear',enabled=null,optionNames=null}={}){
+    const definition=findParameter(typeof getId==='string'?getId:getId());
+    const wrap=el('label','process-control'),name=el('span','process-label',label);
+    const value=el('output','process-value');let ctl;
+    const type=definition.valueType;
+    if(type==='boolean'){
+      ctl=el('button','process-toggle',label);ctl.type='button';ctl.setAttribute('aria-label',label);
+      wrap.className='process-control process-switch';wrap.append(ctl);
+    }else if(type==='enum'){
+      ctl=el('select','process-select');for(const opt of definition.values){const option=el('option','',optionNames?.[opt]??types[opt]??opt);option.value=opt;ctl.append(option);}
+      wrap.append(name,ctl);
+    }else{
+      ctl=el('input','process-slider');ctl.type='range';ctl.min=String(scale==='log'?0:definition.range[0]);ctl.max=String(scale==='log'?1000:definition.range[1]);ctl.step=String(scale==='log'?1:definition.step??.1);
+      wrap.append(name,value,ctl);
+    }
+    const pid=()=>typeof getId==='string'?getId:getId();
+    const get=s=>bind(s,pid(),physical);
+    const active=(s,b)=>!!b&&(!enabled||enabled(s));
+    const encode=(v,d)=>scale==='log'?Math.round(1000*Math.log(v/d.range[0])/Math.log(d.range[1]/d.range[0])):v;
+    const decode=(v,d)=>scale==='log'?Math.max(d.range[0],Math.min(d.range[1],Number((Math.round(d.range[0]*(d.range[1]/d.range[0])**(v/1000)/(d.step??1))*(d.step??1)).toFixed(4)))):v;
+    let gesture=null;
+    ctl.setAttribute('aria-label',label);ctl.id='proc-'+(typeof getId==='string'?getId.replaceAll('.','-'):label.toLowerCase().replaceAll(' ','-'));
+    const draw=s=>{
+      const b=get(s);ctl.disabled=!active(s,b);wrap.dataset.unavailable=String(ctl.disabled);
+      if(type==='boolean'){ctl.setAttribute('aria-pressed',String(b?.value===true));ctl.textContent=label+(b?.value?' ON':' OFF');}
+      else if(type==='enum')ctl.value=b?.value??'';
+      else{
+        ctl.value=String(b?encode(b.value,b.definition):ctl.min);
+        value.textContent=b?format(b.value,b.definition.unit):'—';
+        ctl.setAttribute('aria-valuetext',value.textContent);
+      }
+    };
+    const change=()=>{
+      const s=state(),b=get(s);
+      if(!active(s,b)||gesture?.blocked||(gesture&&(gesture.target!==b.targetId||gesture.parameter!==b.parameterId||gesture.revision!==b.revision))){if(gesture)gesture={blocked:true};draw(s);return;}
+      const v=type==='boolean'?!b.value:type==='enum'?ctl.value:decode(Number(ctl.value),b.definition);
+      const r=store.dispatch({type:'parameter.set',actor:'user',targetId:b.targetId,parameterId:b.parameterId,value:v,expectedRevision:b.revision});
+      if(gesture){if(r.ok)gesture.revision=r.revision;else gesture={blocked:true};}
+    };
+    ctl.addEventListener(type==='boolean'?'click':type==='enum'?'change':'input',change);
+    if(type==='number'){
+      ctl.addEventListener('pointerdown',()=>{const b=get(state());gesture=b?{target:b.targetId,parameter:b.parameterId,revision:b.revision}:null;});
+      for(const event of ['pointerup','pointercancel','lostpointercapture','blur'])ctl.addEventListener(event,()=>{gesture=null;});
+    }
+    controls.push({draw,ctl});host.append(wrap);return ctl;
+  }
+  for(const [id,label,enabledParam] of [['preamp','PREAMP','channel.hpfEnabled'],['gate','GATE','gate.enabled'],['eq','EQ','eq.enabled'],['dynamics','COMP','dynamics.enabled']]){
+    const button=el('button','process-tab',label);button.type='button';button.addEventListener('click',()=>{current=id;render(state());});
+    $('processing-tabs').append(button);tabs.push({id,button,enabledParam});
+    const page=el('div','process-page');page.hidden=id!==current;pages[id]=page;$('processing-pages').append(page);
+  }
+  const pre=pages.preamp;
+  const preControls=el('div','process-grid');
+  add(preControls,'HA Gain','headAmp.gainDb',{physical:true});add(preControls,'Trim','channel.trimDb');
+  add(preControls,'Low Cut Hz','channel.hpfHz',{scale:'log'});
+  add(preControls,'Low Cut','channel.hpfEnabled');add(preControls,'Polarity Ø','channel.polarityInverted');add(preControls,'48V (вирт.)','headAmp.phantomEnabled',{physical:true});
+  pre.append(preControls);const source=el('p','process-source');pre.append(source);
+  const gate=pages.gate,gateControls=el('div','process-grid');
+  add(gateControls,'Gate','gate.enabled');add(gateControls,'Mode','gate.mode');add(gateControls,'Threshold','gate.thresholdDb');
+  add(gateControls,'Range','gate.rangeDb');add(gateControls,'Attack','gate.attackMs',{scale:'log'});
+  // Hold can be zero; linear scale.
+  add(gateControls,'Hold','gate.holdMs');add(gateControls,'Release','gate.releaseMs',{scale:'log'});gate.append(gateControls);
+  const comp=pages.dynamics,compControls=el('div','process-grid');
+  for(const [label,id,opts] of [
+    ['Dynamics','dynamics.enabled'],['Mode','dynamics.mode'],['Threshold','dynamics.thresholdDb'],['Ratio','dynamics.ratio'],
+    ['Attack','dynamics.attackMs',{scale:'log'}],['Hold','dynamics.holdMs'],['Release','dynamics.releaseMs',{scale:'log'}],
+    ['Makeup','dynamics.makeupDb'],['Mix','dynamics.mix'],['Knee','dynamics.kneeDb'],['Detector','dynamics.detector',{optionNames:{peak:'Peak',rms:'RMS'}}],
+    ['Envelope','dynamics.envelope'],['Position','dynamics.position']
+  ])add(compControls,label,id,opts);comp.append(compControls);
+  function grBox(host,label){const box=el('div','process-gr'),txt=el('span','',label),meter=el('meter',''),read=el('output','', '—');meter.min=0;meter.max=60;meter.value=0;meter.setAttribute('aria-label',label);box.append(txt,meter,read);host.append(box);return {meter,read};}
+  const grGate=grBox(gate,'Gate reduction'),grComp=grBox(comp,'Dynamics reduction');
+  const eq=pages.eq,eqLayout=el('div','process-eq-layout'),graph=el('canvas','process-eq-graph');graph.width=680;graph.height=150;graph.setAttribute('role','img');graph.setAttribute('aria-label','Расчётная амплитудно-частотная характеристика EQ');
+  const eqSide=el('div','process-eq-side'),eqButtons=el('div','process-band-buttons'),bandButtons=[];
+  for(let i=0;i<6;i++){const btn=el('button','process-band',String(i+1));btn.type='button';btn.addEventListener('click',()=>{band=i;render(state());});eqButtons.append(btn);bandButtons.push(btn);}
+  const eqControls=el('div','process-grid eq-controls'),bp=key=>()=>`eq.${band+1}.${key}`;
+  add(eqControls,'EQ','eq.enabled');add(eqControls,'Filter',bp('type'));add(eqControls,'Frequency',bp('frequencyHz'),{scale:'log'});
+  const selectedType=s=>channel(s).parameters[bp('type')()];
+  add(eqControls,'Gain',bp('gainDb'),{enabled:s=>!['low-cut','high-cut'].includes(selectedType(s))});
+  add(eqControls,'Q',bp('q'),{enabled:s=>['peak','veq'].includes(selectedType(s))});
+  eqSide.append(eqButtons,eqControls);eqLayout.append(graph,eqSide);eq.append(eqLayout);
+  function plot(p){
+    const ctx=graph.getContext?.('2d');if(!ctx)return;
+    const W=graph.width,H=graph.height,left=39,right=W-10,top=10,bottom=H-22;
+    const x=f=>left+(right-left)*Math.log(f/20)/Math.log(1000);
+    const y=db=>top+(bottom-top)*(18-Math.max(-18,Math.min(18,db)))/36;
+    ctx.fillStyle='#12191e';ctx.fillRect(0,0,W,H);ctx.font='10px system-ui';ctx.lineWidth=1;
+    for(const db of [-12,0,12]){ctx.strokeStyle=db===0?'#69787c':'#303e44';ctx.beginPath();ctx.moveTo(left,y(db));ctx.lineTo(right,y(db));ctx.stroke();ctx.fillStyle='#a5b3b8';ctx.fillText(db+' dB',2,y(db)+3);}
+    for(const f of [20,50,100,200,500,1000,2000,5000,10000,20000]){ctx.strokeStyle='#303e44';ctx.beginPath();ctx.moveTo(x(f),top);ctx.lineTo(x(f),bottom);ctx.stroke();ctx.fillStyle='#9caeb4';ctx.fillText(f>=1000?f/1000+'k':f,x(f)-8,H-6);}
+    const bands=readBands(p),coeff=bands.map(b=>bandCoefficients(b.type,b.hz,b.db,b.q,rate));
+    ctx.beginPath();for(let i=0;i<=480;i++){const f=20*1000**(i/480),db=p['eq.enabled']?coeff.reduce((a,c)=>a+responseDb(c,f,rate),0):0;const px=x(f),py=y(db);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+    ctx.strokeStyle=p['eq.enabled']?'#81dfac':'#849297';ctx.lineWidth=2;ctx.stroke();
+    if(p['eq.enabled'])for(const [i,b] of bands.entries()){const db=coeff.reduce((v,c)=>v+responseDb(c,b.hz,rate),0);ctx.fillStyle=i===band?'#f0c579':'#80c6a9';ctx.beginPath();ctx.arc(x(b.hz),y(db),4,0,2*Math.PI);ctx.fill();}
+  }
+  function render(s){
+    const ch=channel(s),p=ch.parameters,src=resolveChannelSource(s,ch.id);
+    if(selected!==ch.id){selected=ch.id;inputLevel.textContent='—';inputBar.value=-60;for(const m of [grGate,grComp]){m.meter.value=0;m.read.textContent='—';}}
+    title.textContent=ch.label+(src?' · '+src.sourceId.replace('port:',''):'');
+    source.textContent=ch.type==='input'?(bind(s,'headAmp.gainDb',true)?'Gain — физический виртуальный вход. Trim — только выбранный канал. 48V не подаёт реальное питание.':'Цифровой источник: доступен Trim, физический HA недоступен.'):'Предусилитель, Gate и Compressor доступны входным CH 1–32.';
+    if(ch.type!=='input'&&current!=='eq')current='eq';
+    for(const t of tabs){t.button.disabled=ch.type!=='input'&&t.id!=='eq';t.button.setAttribute('aria-pressed',String(t.id===current));t.button.dataset.on=String(!!p[t.enabledParam]);pages[t.id].hidden=t.id!==current;}
+    const bandCount=readBands(p).length;if(band>=bandCount)band=bandCount-1;
+    bandButtons.forEach((b,i)=>{b.hidden=i>=bandCount;b.setAttribute('aria-pressed',String(i===band));});
+    for(const c of controls)c.draw(s);
+    if(current==='eq')plot(p);
+  }
+  store.subscribe(render);render(state());
+  return {renderMeters(telemetry){
+    if(telemetry?.sampleRate&&rate!==telemetry.sampleRate){rate=telemetry.sampleRate;if(current==='eq')plot(channel(state()).parameters);}
+    const m=telemetry?.valid?telemetry.taps?.[TAP_IDS.input]:null;
+    inputLevel.textContent=m?format(m.peakDbfs,'dBFS'):'—';inputBar.value=m?Math.max(-60,Math.min(0,m.peakDbfs)):-60;
+    for(const [meter,kind] of [[grGate,'gate'],[grComp,'dynamics']]){
+      const gr=telemetry?.valid?telemetry.taps?.['processing:'+kind]?.gainReductionDb:null;
+      meter.meter.value=gr??0;meter.read.textContent=gr==null?'—':format(gr,'dB');
+    }
+  }};
+}
