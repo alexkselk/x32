@@ -5,13 +5,13 @@ import { createRoutingGraph } from './routingGraph.js';
 import { inputPorts } from '../../core/routing/model.js';
 
 export function createRoutingAudioEngine(config){
-  let options={...DEFAULT_ROUTING_OPTIONS};
+  let options={...DEFAULT_ROUTING_OPTIONS,surfaceMeters:true};
   const engine=createAudioEngine({...config,scope:ROUTING_SCOPE,createGraph:createRoutingGraph,compilePlan:state=>compileRoutingPlan(state,options)});
   return Object.freeze({...engine,getRoutingOptions:()=>({...options}),
     configure(patch){
       const next={...options,...patch};
       if(!inputPorts.includes(next.testPort)||!LISTEN_TARGETS.includes(next.listenTarget)||!SOURCE_MODES.includes(next.sourceMode))return false;
-      options={testPort:next.testPort,listenTarget:next.listenTarget,sourceMode:next.sourceMode};
+      options={testPort:next.testPort,listenTarget:next.listenTarget,sourceMode:next.sourceMode,surfaceMeters:true};
       return engine.refreshPlan();
     },
   });

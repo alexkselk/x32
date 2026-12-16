@@ -1,8 +1,9 @@
 import { createConsoleStore, serializeState } from '../core/state/index.js';
 import { CHANNELS, BANKS, pad } from '../core/registry/entities.js';
-import { deriveSofMode, getBankBindings, getControlBinding } from '../core/selectors/index.js';
+import { deriveSofMode, getControlBinding } from '../core/selectors/index.js';
 import { MAX_SNAPSHOT_CHARS } from '../core/commands/index.js';
 import { mountRoutingPanel } from './routingPanel.js';
+import { mountFaderSurface } from './faderSurface.js';
 import { mountAudioPanel } from './audioPanel.js';
 
 const store = createConsoleStore();
@@ -36,7 +37,6 @@ const status = (message, error = false) => {
   $('status').dataset.error = String(error);
 };
 const dispatch = (type, fields) => store.dispatch({type,actor:'user',...fields});
-const showValue = (x) => x === '-inf' ? '−∞' : String(x);
 function renderBinding(state) {
   activeBinding = getControlBinding(state, $('control').value);
   $('apply').disabled = !activeBinding;
@@ -54,26 +54,6 @@ function renderBinding(state) {
   $('binding').textContent = `${activeBinding.targetId} · ${activeBinding.parameterId} | ${domain} | rev ${activeBinding.revision}`;
 }
 
-function renderStrips(state, side) {
-  const box = $(side+'-strips');
-  box.replaceChildren();
-  getBankBindings(state,side).forEach((binding,i)=>{
-    const controlId = `${side}:${pad(i+1)}`;
-    const button=document.createElement('button');
-    button.type='button';button.className='strip';button.disabled=!binding;
-    button.setAttribute('aria-pressed',String($('control').value===controlId));
-    button.textContent=binding ? binding.targetId.replace('send:','→ ') : '—';
-    button.title=binding ? `${binding.targetId} · ${binding.parameterId}` : 'Пустая полоса';
-    const value=document.createElement('span');value.textContent=binding ? showValue(binding.value) : '—';
-    button.append(value);
-    button.addEventListener('click',()=>{
-      $('control').value=controlId;
-      renderBinding(store.getState());renderStrips(store.getState(),'left');renderStrips(store.getState(),'right');
-      $('value').focus();
-    });
-    box.append(button);
-  });
-}
 function render(state,event) {
   $('revision').textContent=String(state.revision);
   $('channel-count').textContent=String(Object.keys(state.console.channels).length);
@@ -89,7 +69,7 @@ function render(state,event) {
   $('sof-mode').textContent=state.session.sof.active
     ? (mode==='inputs-to-bus' ? 'SOF: входы → выбранная шина' : 'SOF: выбранный источник → шины')
     : 'SOF выключен. Для включения выберите вход с правым банком Bus или Bus с левым банком входов.';
-  renderBinding(state);renderStrips(state,'left');renderStrips(state,'right');
+  renderBinding(state);
   $('events').replaceChildren();
   for(const entry of store.getEvents().slice(-8).reverse()){
     const row=document.createElement('tr');
@@ -105,7 +85,7 @@ $('left-bank').addEventListener('change',()=>dispatch('bank.select',{side:'left'
 $('right-bank').addEventListener('change',()=>dispatch('bank.select',{side:'right',layer:$('right-bank').value}));
 $('sof').addEventListener('change',()=>dispatch('sof.set',{active:$('sof').checked}));
 $('control').addEventListener('change',()=>{
-  const state=store.getState();renderBinding(state);renderStrips(state,'left');renderStrips(state,'right');
+  const state=store.getState();renderBinding(state);
 });
 $('command-form').addEventListener('submit',event=>{
   event.preventDefault();
@@ -136,8 +116,9 @@ $('import').addEventListener('change',async()=>{
   try { const json=await file.text();dispatch('project.restore',{json,expectedRevision}); }
   catch { status('Не удалось прочитать файл',true); }
 });
+const surface=mountFaderSurface(store);
 store.subscribe(render);
 render(store.getState());
 status('Модель и Command Engine готовы.');
-mountAudioPanel(store);
+mountAudioPanel(store,surface);
 mountRoutingPanel(store);

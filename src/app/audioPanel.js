@@ -1,7 +1,6 @@
 import { runSoundcheckOfflineChecks } from '../audio/engine/soundcheckOffline.js';
 import { createDemoState } from '../audio/sources/demoPreset.js';
 import { serializeState } from '../core/state/serialization.js';
-import { mountDemoMixer } from './demoMixer.js';
 import { inputPorts } from '../core/routing/model.js';
 import { LISTEN_TARGETS } from '../audio/engine/routingPlan.js';
 import { createRoutingAudioEngine, isAudioSupported, runRoutingOfflineChecks, TAP_IDS, DEFAULT_LISTEN_LEVEL } from '../audio/index.js';
@@ -11,7 +10,7 @@ const statusNames = { idle:'Не запущен', starting:'Запуск…', ru
   suspended:'Приостановлен', stopped:'Остановлен', fault:'Ошибка аудио' };
 const formatDb = value => value === -Infinity ? '−∞' : value.toFixed(1);
 
-export function mountAudioPanel(store) {
+export function mountAudioPanel(store,surface) {
   const $ = id => document.getElementById(id);
   const engine = createRoutingAudioEngine({store});
   for(const [id,items,initial] of [['test-port',inputPorts,'port:local-in:01'],['listen-target',LISTEN_TARGETS,'main:LR']]){
@@ -23,7 +22,6 @@ export function mountAudioPanel(store) {
   for(const [value,name] of sourceModes){const o=document.createElement('option');o.value=value;o.textContent=name;$('source-mode').append(o);}
   $('source-mode').value='sine';
   $('source-mode').addEventListener('change',()=>{engine.configure({sourceMode:$('source-mode').value});refresh();});
-  mountDemoMixer(store);
   let frame = null, lastRead = 0, offlineBusy = false, previousScene=null, listenTouched=false;
   const refresh = () => {
     const telemetry = engine.readTelemetry();
@@ -34,8 +32,8 @@ export function mountAudioPanel(store) {
     $('audio-demo').disabled=offlineBusy||!isAudioSupported()||telemetry.status==='starting';
     $('audio-restore').disabled=!previousScene||offlineBusy||telemetry.status==='starting';
     $('test-port').disabled=engine.getRoutingOptions().sourceMode==='demo';
-    $('demo-tracks').hidden=engine.getRoutingOptions().sourceMode!=='demo';
-    $('demo-track-info').hidden=engine.getRoutingOptions().sourceMode!=='demo';
+    surface?.setDemoMode(engine.getRoutingOptions().sourceMode==='demo');
+    surface?.renderMeters(telemetry);
     $('audio-stop').disabled = !['starting','running','suspended'].includes(telemetry.status);
     for (const key of meterKeys) {
       const reading = telemetry.valid ? telemetry.taps[TAP_IDS[key]] : null;

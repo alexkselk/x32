@@ -1,3 +1,4 @@
+import { surfaceChannelIds,surfaceMeterId } from '../../core/selectors/surface.js';
 import { SOURCE_MODES, sourcePortsFor } from '../sources/virtualSources.js';
 import { CHANNELS, PORTS, pad } from '../../core/registry/entities.js';
 import { resolveChannelSource, digitalSource, findRoutingCycle, inputPorts } from '../../core/routing/model.js';
@@ -16,7 +17,7 @@ const inputs=monoSources.filter(c=>['input','aux','fxReturn'].includes(c.type));
 // The complete logical graph is compiled; browser materializes only upstream nodes
 // of the chosen monitor and meters. All virtual transport ports remain independent.
 export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
-  const {testPort,listenTarget,sourceMode='sine'}=options;
+  const {testPort,listenTarget,sourceMode='sine',surfaceMeters=false}=options;
   if(!SOURCE_MODES.includes(sourceMode))throw new Error('Invalid source mode');
   const sourcePorts=sourcePortsFor(sourceMode,testPort);
   if(!inputPorts.includes(testPort)||!LISTEN_TARGETS.includes(listenTarget))throw new Error('Invalid virtual test source/monitor');
@@ -80,6 +81,10 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
     [TAP_IDS.channel]:post(channel,comp),
     [TAP_IDS.main]:post('main:LR','L'),
   };
+  if(surfaceMeters){
+    for(const id of surfaceChannelIds(state))meters[surfaceMeterId(id)]=post(id);
+    for(const side of ['L','R'])meters[surfaceMeterId('main:LR',side)]=post('main:LR',side);
+  }
   const output=listenTarget==='main:LR'?[post('main:LR','L'),post('main:LR','R')]:[listenTarget,listenTarget];
   // Pull the transitive dependencies of meters and outputs, excluding zero gains
   // only at materialization time? Keep zero edges for smooth parameter changes.
