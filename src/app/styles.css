@@ -250,3 +250,8 @@ header p{font-size:12px}
 .fx-message:not(:empty){margin-top:5px}
 .fx-message[data-error=true]{color:#ff9b94}
 @media(max-width:850px){.fx-rack{grid-template-columns:repeat(4,minmax(0,1fr))}.fx-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.fx-lr-assign{white-space:nowrap;flex-shrink:0}
+.fx-meter-side .fx-lr-assign[aria-pressed=true]{color:#e1fff2;border-color:#83c0a9;background:#28483d}
+.fx-meter-side .fx-lr-assign[aria-pressed=false]{color:#f1c38d;border-color:#805e3b;background:#332a21}
+@media(max-width:600px){.fx-meters{grid-template-columns:1fr}}

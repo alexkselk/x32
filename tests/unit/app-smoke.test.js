@@ -97,6 +97,14 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     assert.equal(map.get('left-bank').value,'aux-usb-fx');
     assert.match(fx.children[0].children[0].textContent,/Hall Reverb/);
     assert.equal(map.get('left-strips').children[8].children[6].textContent,'-8 dB');
+    const lrL=fx.children[2].children[0].children[3],lrR=fx.children[2].children[1].children[3];
+    assert.match(lrL.textContent,/ON$/);assert.match(lrR.textContent,/ON$/);
+    await lrL.emit('click');
+    assert.match(lrL.textContent,/OFF$/);
+    assert.equal(map.get('left-strips').children[8].children[4].attributes['aria-pressed'],'false');
+    assert.equal(map.get('left-strips').children[8].children[6].textContent,'-8 dB');
+    assert.match(lrR.textContent,/ON$/);
+
 
 
   } finally { if(old===undefined)delete globalThis.document;else globalThis.document=old; }

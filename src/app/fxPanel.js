@@ -58,17 +58,25 @@ export function mountFxPanel(store,host){
     });
   }
   routeBox.append(routeApply,routeCancel);header.append(algorithmLabel,routeBox);
-  const meters=el('div','fx-meters'),meterFields=[];
+  const meters=el('div','fx-meters'),meterFields=[],sideControls=[];
   for(const side of ['L','R']){
     const b=button('MUTE '+side,'send-mute'),group=el('div','fx-meter-side');
+    const lr=button('RET '+side+' → LR','fx-lr-assign');
+    lr.setAttribute('aria-label','FX Return '+side+' Main LR');
+    lr.title='Назначить соответствующий FX Return в Main LR; громкость регулируется фейдером возврата.';
     for(const label of ['IN','WET']){
       const box=el('label','fx-meter-label',label+' '+side),meter=el('meter','fx-meter');meter.min=-60;meter.max=0;meter.value=-60;
       meter.setAttribute('aria-label','FX '+label+' '+side);box.append(meter);group.append(box);
       meterFields.push({meter,side,prefix:label==='IN'?'fx-in:':'fx-out:'});
     }
-    group.append(b);meters.append(group);
+    group.append(b,lr);meters.append(group);sideControls.push({side,mute:b,lr});
     b.addEventListener('click',()=>{const p=store.getState().console.fx[selected].parameters;set('fx.mute'+side,!p['fx.mute'+side]);});
-    b.dataset.side=side;
+    lr.addEventListener('click',()=>{
+      const s=store.getState(),targetId='fxret:'+selected.split(':')[1]+':'+side;
+      const value=!s.console.channels[targetId].parameters['channel.mainAssign'];
+      const r=store.dispatch({type:'parameter.set',actor:'user',targetId,parameterId:'channel.mainAssign',value,expectedRevision:s.revision});
+      msg(r.ok?'FX Return '+side+(value?' назначен в Main LR.':' отключён от Main LR; другие посылы не изменены.'):r.error.code+': '+r.error.message,!r.ok);
+    });
   }
   const controls=el('div','process-grid fx-controls'),fields=[];
   for(const [key,label,kind] of parameterFields){
@@ -118,8 +126,10 @@ export function mountFxPanel(store,host){
     algorithm.value=alg;
     for(const side of ['L','R'])sourceSelects[side].value=draft?.value[side]??route[side];
     routeApply.disabled=!draft;routeCancel.disabled=!draft;
-    for(const group of meters.children){
-      const b=group.children[2],side=b.dataset.side;pressed(b,p['fx.mute'+side]);b.disabled=alg==='off';
+    for(const {side,mute,lr} of sideControls){
+      pressed(mute,p['fx.mute'+side]);mute.disabled=alg==='off';
+      const assigned=s.console.channels['fxret:'+selected.split(':')[1]+':'+side].parameters['channel.mainAssign'];
+      pressed(lr,assigned);lr.textContent='RET '+side+' → LR '+(assigned?'ON':'OFF');
     }
     controls.hidden=alg==='off';
     for(const f of fields){

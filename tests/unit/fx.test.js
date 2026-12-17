@@ -33,6 +33,36 @@ test('FX-001: wet-only bus routing, independent sources, real return path; Matri
   assert.equal(example.console.channels['fxret:01:L'].parameters['channel.faderDb'],-8);
   assert.deepEqual(deserializeState(serializeState(example)),example);
 });
+test('FX-005: fresh stereo returns are assigned to Main LR without the example preset; explicit off survives import',()=>{
+  const s=createInitialState(),c=s.console;
+  for(let i=1;i<=4;i++)for(const side of ['L','R']){
+    const p=c.channels['fxret:0'+i+':'+side].parameters;
+    assert.equal(p['channel.mainAssign'],true);
+    assert.equal(p['channel.pan'],side==='L'?-1:1);
+    assert.equal(p['channel.faderDb'],'-inf');
+  }
+  // Manual wet-only mix: dry channel is deliberately not assigned to Main.
+  c.fx['fx:01'].parameters['fx.algorithm']='stereo-delay';
+  c.channels['in:01'].parameters['channel.faderDb']=0;
+  c.sends['send:in:01>bus:13'].parameters['send.levelDb']=0;
+  c.channels['bus:13'].parameters['channel.faderDb']=0;
+  c.channels['fxret:01:L'].parameters['channel.faderDb']=-6;
+  c.channels['fxret:01:R'].parameters['channel.faderDb']=-12;
+  c.channels['main:LR'].parameters['channel.faderDb']=0;
+  const g=plan(s);
+  assert.equal(edge(g,'in:01/mono/post','main:LR/L/raw'),undefined);
+  assert.equal(edge(g,'fxret:01:L/mono/post','main:LR/L/raw').gain,1);
+  assert.equal(edge(g,'fxret:01:R/mono/post','main:LR/R/raw').gain,1);
+  assert.equal(edge(g,'fxret:01:L/mono/post','main:LR/R/raw').gain,0);
+  assert.ok(edge(g,'fxret:01:R/mono/post','main:LR/L/raw').gain<1e-10);
+  const store=createConsoleStore({initialState:s});
+  assert.ok(set(store,'fxret:01:L','channel.mainAssign',false).ok);
+  const old=deserializeState(serializeState(store.getState()));
+  assert.equal(old.console.channels['fxret:01:L'].parameters['channel.mainAssign'],false);
+  assert.equal(old.console.channels['fxret:01:L'].parameters['channel.faderDb'],-6);
+  assert.equal(edge(plan(old),'fxret:01:L/mono/post','main:LR/L/raw'),undefined);
+  assert.equal(edge(plan(old),'fxret:01:R/mono/post','main:LR/R/raw').gain,1);
+});
 test('FX-002: reject feedback on enabling, routing, or raising a return send; muted edges still reserved',()=>{
   const store=createConsoleStore();
   assert.ok(set(store,'send:fxret:01:L>bus:13','send.levelDb',-12).ok); // OFF has no wet path

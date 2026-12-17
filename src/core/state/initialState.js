@@ -8,13 +8,23 @@ import { makeParameters } from '../registry/parameters.js';
 export const toRecord = (items, create = (item) => ({ ...item })) =>
   Object.fromEntries(items.map((item) => [item.id, create(item)]));
 const entity = (descriptor) => ({ ...descriptor, parameters: makeParameters(descriptor.type) });
+function channelEntity(descriptor){
+  const ch=entity(descriptor);
+  if(ch.type==='fxReturn'){
+    // A fresh teaching mixer has stereo FX returns connected to Main LR.
+    // The faders remain at -inf; imported explicit assignments are untouched.
+    ch.parameters['channel.mainAssign']=true;
+    ch.parameters['channel.pan']=ch.id.endsWith(':L')?-1:1;
+  }
+  return ch;
+}
 
 /** Plain serializable data; independently allocated each time. */
 export function createInitialState() {
   return {
     schemaVersion: SCHEMA_VERSION, profileId: PROFILE.id, profileVersion: PROFILE.version, revision: 0,
     console: {
-      channels: toRecord(CHANNELS, entity),
+      channels: toRecord(CHANNELS, channelEntity),
       ports: toRecord(PORTS),
       headAmps: toRecord(LOCAL_HEAD_AMPS, entity),
       sends: toRecord(SENDS, entity),
