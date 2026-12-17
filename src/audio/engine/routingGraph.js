@@ -13,10 +13,10 @@ export async function prepareRoutingContext(context){
   if(!context.audioWorklet||typeof globalThis.AudioWorkletNode!=='function')throw new Error('Для обработки каналов нужен AudioWorklet (HTTPS и современный браузер).');
   if(!prepared.has(context)){await context.audioWorklet.addModule(new URL('../dsp/channelWorklet.js?v=07.9',import.meta.url));prepared.add(context);}
 }
-const topology=plan=>JSON.stringify([plan.nodes,plan.edges.map(e=>[e.from,e.to]),plan.meters,plan.spectrum,plan.output,plan.sourceMode,plan.sourcePorts,Object.entries(plan.effects??{}).map(([id,e])=>[id,e.kind])]);
-export function createRoutingGraph(context){
+const topology=plan=>JSON.stringify([plan.nodes,plan.edges.map(e=>[e.from,e.to]),plan.meters,plan.spectrum,plan.output,plan.sourceMode,plan.multitrackVersion,plan.sourcePorts,Object.entries(plan.effects??{}).map(([id,e])=>[id,e.kind])]);
+export function createRoutingGraph(context,getMultitrack=()=>null){
   let nodes=[],sources=[],active=false,disposed=false,key=null,edgeGains=[],volumeGains=[],values=[],meters={},readyAt=Infinity,delay=0;
-  const buffers=new Map();let mode=null,epoch=null,stages=new Map(),selectedChannel=null,spectrumNode=null,spectrumReadyAt=Infinity;
+  const buffers=new Map();let mode=null,bankVersion=null,epoch=null,stages=new Map(),selectedChannel=null,spectrumNode=null,spectrumReadyAt=Infinity;
   const make=fn=>{const n=fn();nodes.push(n);return n;};
   const gain=(v=1)=>{const n=make(()=>context.createGain());n.gain.value=v;n.channelCount=1;n.channelCountMode='explicit';return n;};
   const clear=()=>{
@@ -58,10 +58,17 @@ export function createRoutingGraph(context){
       const n=gain(0);map.get(edge.from).connect(n);n.connect(map.get(edge.to));edgeGains.push(n);
     }
     const nextMode=plan.sourceMode??'sine';
-    if(mode!==nextMode){mode=nextMode;epoch=null;}
+    if(mode!==nextMode||bankVersion!==plan.multitrackVersion){mode=nextMode;bankVersion=plan.multitrackVersion;epoch=null;}
     if(mode==='sine'){
       const oscillator=make(()=>context.createOscillator());oscillator.type='sine';oscillator.frequency.value=TEST_SIGNAL.frequencyHz;
       const amplitude=gain(TEST_SIGNAL.peak);oscillator.connect(amplitude);amplitude.connect(map.get(plan.testPort));sources.push(oscillator);
+    }else if(mode==='jazz'){
+      const bank=getMultitrack();
+      if(!bank||bank.tracks.length!==plan.sourcePorts.length)throw new Error('Мультитрек не загружен');
+      plan.sourcePorts.forEach((port,i)=>{
+        const source=make(()=>context.createBufferSource());source.buffer=bank.tracks[i].buffer;
+        source.loop=true;source.loopEnd=bank.loopSeconds;source.connect(map.get(port));sources.push(source);
+      });
     }else{
       if(!buffers.has(mode))buffers.set(mode,createModeBuffers(context,mode));
       const bank=buffers.get(mode);
@@ -111,7 +118,7 @@ export function createRoutingGraph(context){
     // Keep a shared musical phase across route/monitor rebuilds.
     for(const source of sources){
       if(mode==='sine')source.start(now);
-      else source.start(now,((now-epoch)%source.buffer.duration+source.buffer.duration)%source.buffer.duration);
+      else{const duration=source.loopEnd||source.buffer.duration;source.start(now,((now-epoch)%duration+duration)%duration);}
     }
   }
   function apply(plan,level,{immediate=false}={}){

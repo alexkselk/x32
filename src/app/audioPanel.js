@@ -1,6 +1,8 @@
 import { CHANNELS } from '../core/registry/entities.js';
 import { runProcessingOfflineChecks } from '../audio/engine/processingOffline.js';
 import { runSoundcheckOfflineChecks } from '../audio/engine/soundcheckOffline.js';
+import { DEMO_TRACKS } from '../audio/sources/virtualSources.js';
+import { readMultitrack } from '../audio/sources/multitrack.js';
 import { prepareDemoMix,undoDemoMix } from '../audio/sources/demoPreset.js';
 import { serializeState } from '../core/state/serialization.js';
 import { linkedPair } from '../core/routing/stereo.js';
@@ -20,11 +22,43 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
     $(id).value=initial;
     $(id).addEventListener('change',()=>{engine.configure({[id==='test-port'?'testPort':'listenTarget']:$(id).value});refresh();});
   }
-  const sourceModes=[['sine','Синус 1 кГц'],['white','Белый шум'],['pink','Розовый шум'],['demo','Демо-группа · Local 1–16']];
+  const sourceModes=[['sine','Синус 1 кГц'],['white','Белый шум'],['pink','Розовый шум'],['demo','Демо-группа · Local 1–16'],['jazz','All The Gin Is Gone · локальный мультитрек']];
   for(const [value,name] of sourceModes){const o=document.createElement('option');o.value=value;o.textContent=name;$('source-mode').append(o);}
   $('source-mode').value='sine';
-  $('source-mode').addEventListener('change',()=>{engine.configure({sourceMode:$('source-mode').value});refresh();});
-  let frame = null, lastRead = 0, offlineBusy = false, starterChanges=null;
+  let frame = null, lastRead = 0, offlineBusy = false, starterChanges=null, loadingMultitrack=false;
+  const jazzFile=$('audio-jazz-file'),jazzStatus=$('jazz-status');
+  const getJazzTracks=()=>engine.getMultitrackTracks?.()??null;
+  const chooseJazz=()=>{if(!loadingMultitrack)jazzFile.click?.();};
+  $('source-mode').addEventListener('change',()=>{
+    const sourceMode=$('source-mode').value;
+    if(sourceMode==='jazz'&&!getJazzTracks()){chooseJazz();$('source-mode').value=engine.getRoutingOptions().sourceMode;}
+    else if(!engine.configure({sourceMode}))$('source-mode').value=engine.getRoutingOptions().sourceMode;
+    refresh();
+  });
+  $('audio-jazz-load').addEventListener('click',chooseJazz);
+  jazzFile.addEventListener('change',async()=>{
+    if(loadingMultitrack||!jazzFile.files?.length)return;
+    const files=Array.from(jazzFile.files);jazzFile.value='';loadingMultitrack=true;
+    jazzStatus.textContent='Читаю и проверяю синхронные дорожки…';refresh();
+    try{
+      const bank=await readMultitrack(files);
+      if(!engine.installMultitrack(bank))throw new Error('Не удалось подключить мультитрек');
+      $('source-mode').value='jazz';
+      jazzStatus.textContent=bank.fileCount+' WAV · '+bank.tracks.length+' входов · петля '+bank.loopSeconds.toFixed(1)+' с. Нажмите ▶ All The Gin Is Gone. Микс не изменён.';
+      $('jazz-track-summary').textContent='Карта '+bank.tracks.length+' входов Local';
+      const items=bank.tracks.map((t,i)=>{const li=document.createElement('li');li.textContent='Local '+String(i+1).padStart(2,'0')+' · '+t.label;li.title=t.file;return li;});
+      $('jazz-track-list').replaceChildren(...items);$('jazz-track-details').hidden=false;
+    }catch(error){jazzStatus.textContent='Не удалось загрузить: '+error.message;}
+    finally{loadingMultitrack=false;refresh();}
+  });
+  $('audio-jazz').addEventListener('click',()=>{
+    if(loadingMultitrack||offlineBusy||!audioSupported())return;
+    if(!getJazzTracks()){chooseJazz();return;}
+    if(!engine.configure({sourceMode:'jazz'})){jazzStatus.textContent='Не удалось подключить мультитрек';refresh();return;}
+    $('source-mode').value='jazz';
+    jazzStatus.textContent='All The Gin Is Gone · воспроизведение Local '+getJazzTracks().length+' входов. Микс не изменён.';
+    const starting=engine.start();refresh();startPolling();void starting.then(()=>{refresh();startPolling();});
+  });
   function updateListenLabels(s){
     for(const option of Array.from($('listen-target').children)){
       const pair=linkedPair(s,option.value);
@@ -42,11 +76,16 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
     limiter.dataset.active=String(Number.isFinite(gr)&&gr>.1);
     $('audio-start').disabled = offlineBusy || !audioSupported() || ['running','starting'].includes(telemetry.status);
     $('audio-offline-test').disabled = offlineBusy || ['starting','running','suspended'].includes(telemetry.status);
-    $('audio-demo').disabled=offlineBusy||!audioSupported()||telemetry.status==='starting';
+    $('audio-demo').disabled=loadingMultitrack||offlineBusy||!audioSupported()||telemetry.status==='starting';
+    $('audio-jazz').disabled=loadingMultitrack||offlineBusy||!audioSupported()||telemetry.status==='starting';
+    $('audio-jazz-load').disabled=loadingMultitrack||offlineBusy||!audioSupported()||telemetry.status==='starting';
+    $('source-mode').disabled=loadingMultitrack;
     $('audio-demo-mix').disabled=offlineBusy||telemetry.status==='starting';
     $('audio-restore').disabled=!starterChanges||offlineBusy||telemetry.status==='starting';
-    $('test-port').disabled=engine.getRoutingOptions().sourceMode==='demo';
-    surface?.setDemoMode(engine.getRoutingOptions().sourceMode==='demo');
+    const mode=engine.getRoutingOptions().sourceMode;
+    $('test-port').disabled=['demo','jazz'].includes(mode);
+    if(surface?.setSourceTracks)surface.setSourceTracks(mode==='demo'?DEMO_TRACKS:mode==='jazz'?getJazzTracks():null);
+    else surface?.setDemoMode(mode==='demo');
     surface?.renderMeters(telemetry);
     processing?.renderMeters(telemetry);
     $('audio-stop').disabled = !['starting','running','suspended'].includes(telemetry.status);
@@ -104,12 +143,12 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
   });
   $('audio-demo-mix').addEventListener('click',()=>{
     if(offlineBusy||engine.getStatus().status==='starting')return;
-    const current=store.getState(),{state,changes}=prepareDemoMix(current);
+    const current=store.getState(),{state,changes}=prepareDemoMix(current,engine.getRoutingOptions().sourceMode==='jazz'?getJazzTracks()??DEMO_TRACKS:DEMO_TRACKS);
     if(!changes.length){$('demo-status').textContent='Стартовые уровни уже установлены.';return;}
     const result=store.dispatch({type:'project.restore',actor:'user',json:serializeState(state),expectedRevision:current.revision});
     if(!result.ok){$('demo-status').textContent='Не удалось подготовить микс: '+result.error.code;refresh();return;}
     starterChanges=changes;
-    $('demo-status').textContent='Установлены уровни, Pan, Mute и LR Assign CH1–16 и мастер Main LR. Routing, EQ, Gate, Compressor, FX и посылы сохранены.';
+    $('demo-status').textContent='Установлены уровни, Pan, Mute и LR Assign для входов активного мультитрека и мастер Main LR. Routing, EQ, Gate, Compressor, FX и посылы сохранены.';
     refresh();
   });
   $('audio-restore').addEventListener('click',()=>{

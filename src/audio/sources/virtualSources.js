@@ -1,6 +1,6 @@
 import { pad } from '../../core/registry/entities.js';
 
-export const SOURCE_MODES = Object.freeze(['sine','white','pink','demo']);
+export const SOURCE_MODES = Object.freeze(['sine','white','pink','demo','jazz']);
 export const DEMO_BPM=112;
 export const DEMO_BEATS=16;
 // Original, synthetic instrumental teaching stems (not recordings of a band).
@@ -13,7 +13,14 @@ const stems=[
 export const DEMO_TRACKS=Object.freeze(stems.map(([label,levelDb,pan],i)=>Object.freeze({
   channelId:'in:'+pad(i+1),port:'port:local-in:'+pad(i+1),label,levelDb,pan,
 })));
-export const sourcePortsFor=(mode,testPort)=>mode==='demo'?DEMO_TRACKS.map(t=>t.port):[testPort];
+export const sourcePortsFor=(mode,testPort,multitrackCount=0)=>{
+  if(mode==='demo')return DEMO_TRACKS.map(t=>t.port);
+  if(mode==='jazz'){
+    if(!Number.isInteger(multitrackCount)||multitrackCount<1||multitrackCount>32)throw new Error('Load the multitrack first');
+    return Array.from({length:multitrackCount},(_,i)=>'port:local-in:'+pad(i+1));
+  }
+  return [testPort];
+};
 const TAU=2*Math.PI;
 const hz=midi=>440*2**((midi-69)/12);
 const rng=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2147483648-1;};

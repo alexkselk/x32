@@ -22,9 +22,9 @@ const inputs=monoSources.filter(c=>['input','aux','fxReturn'].includes(c.type));
 // The complete logical graph is compiled; browser materializes only upstream nodes
 // of the chosen monitor and meters. All virtual transport ports remain independent.
 export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
-  const {testPort,listenTarget,sourceMode='sine',surfaceMeters=false}=options;
+  const {testPort,listenTarget,sourceMode='sine',surfaceMeters=false,multitrackCount=0,multitrackVersion=0}=options;
   if(!SOURCE_MODES.includes(sourceMode))throw new Error('Invalid source mode');
-  const sourcePorts=sourcePortsFor(sourceMode,testPort);
+  const sourcePorts=sourcePortsFor(sourceMode,testPort,multitrackCount);
   if(!inputPorts.includes(testPort)||!LISTEN_TARGETS.includes(listenTarget))throw new Error('Invalid virtual test source/monitor');
   const cycle=findRoutingCycle(state);if(cycle)throw new Error('Routing cycle: '+cycle.join(' → '));
   const c=state.console,r=c.routing;
@@ -157,6 +157,6 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
   const materialNodes=[...nodes.values()].filter(n=>keep.has(n.id));
   const materialEdges=edges.filter(e=>keep.has(e.from)&&keep.has(e.to));
   const materialEffects=Object.fromEntries(Object.entries(effects).filter(([id])=>keep.has(id)));
-  return {effects:materialEffects,selectedChannel:channel,nodes:materialNodes,edges:materialEdges,meters,spectrum,output,testPort,listenTarget,sourceMode,sourcePorts,
+  return {effects:materialEffects,selectedChannel:channel,nodes:materialNodes,edges:materialEdges,meters,spectrum,output,testPort,listenTarget,sourceMode,sourcePorts,multitrackVersion:sourceMode==='jazz'?multitrackVersion:0,
     totalNodes:nodes.size,totalEdges:edges.length};
 }

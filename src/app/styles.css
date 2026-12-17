@@ -307,3 +307,9 @@ header p{font-size:12px}
 .transfer-status{color:#edb265;font-variant-numeric:tabular-nums}
 .process-transfer-controls .process-gr{border-top:1px solid #35454c;padding-top:8px;margin-top:12px}
 @media(max-width:760px){.process-transfer-layout{grid-template-columns:minmax(0,1fr)}.process-transfer-plot{width:100%;max-width:380px}}
+
+.jazz-source-info{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;color:#aab8c3;font-size:11px;margin:6px 0 10px}
+.jazz-source-info a{color:#99d9cd}
+.jazz-source-info details{flex-basis:100%}
+.jazz-source-info details[hidden]{display:none}
+.jazz-source-info ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 14px;padding:8px 0 0 20px;margin:0}

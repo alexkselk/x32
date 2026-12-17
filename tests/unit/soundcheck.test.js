@@ -6,13 +6,15 @@ import {compileRoutingPlan} from '../../src/audio/engine/routingPlan.js';
 import {createRoutingGraph} from '../../src/audio/engine/routingGraph.js';
 import {runSoundcheckOfflineChecks} from '../../src/audio/engine/soundcheckOffline.js';
 import {validateState,createConsoleStore} from '../../src/core/state/index.js';
+import {readMultitrack} from '../../src/audio/sources/multitrack.js';
+import {deflateRawSync} from 'node:zlib';
 import {measureSamples} from '../../src/audio/dsp/levels.js';
 
 test('VS-001: 16 unique channels and matching distinct virtual local ports; source modes independent',()=>{
   assert.equal(DEMO_TRACKS.length,16);
   assert.equal(new Set(DEMO_TRACKS.map(t=>t.port)).size,16);
   assert.equal(new Set(DEMO_TRACKS.map(t=>t.channelId)).size,16);
-  assert.deepEqual(SOURCE_MODES,['sine','white','pink','demo']);
+  assert.deepEqual(SOURCE_MODES,['sine','white','pink','demo','jazz']);
   assert.deepEqual(sourcePortsFor('white','port:card-in:07'),['port:card-in:07']);
   assert.deepEqual(sourcePortsFor('demo','port:card-in:07'),DEMO_TRACKS.map(t=>t.port));
 });
@@ -77,4 +79,39 @@ test('VS-005: synchronized actual source node contract; rebuild preserves loop p
 test('VS-006: unsupported source mode throws; offline checks report unavailable (no fake DSP result)',async()=>{
   assert.throws(()=>compileRoutingPlan(createDemoState(),{testPort:'port:local-in:01',listenTarget:'main:LR',sourceMode:'unknown'}));
   assert.deepEqual(await runSoundcheckOfflineChecks(null),{available:false,results:[]});
+});
+
+// A tiny ZIP with deflated stand-ins for WAVs; the browser decoder is mocked.
+// Real recording files are intentionally not bundled in the repo.
+function makeZip(files){
+  const blocks=[],catalog=[];let offset=0;
+  for(const [name,value] of files){
+    const filename=Buffer.from(name),raw=Buffer.from([value]),data=deflateRawSync(raw);
+    const local=Buffer.alloc(30);local.writeUInt32LE(0x04034b50);local.writeUInt16LE(20,4);local.writeUInt16LE(8,8);local.writeUInt32LE(data.length,18);local.writeUInt32LE(raw.length,22);local.writeUInt16LE(filename.length,26);
+    const central=Buffer.alloc(46);central.writeUInt32LE(0x02014b50);central.writeUInt16LE(20,6);central.writeUInt16LE(8,10);central.writeUInt32LE(data.length,20);central.writeUInt32LE(raw.length,24);central.writeUInt16LE(filename.length,28);central.writeUInt32LE(offset,42);
+    blocks.push(local,filename,data);catalog.push(central,filename);offset+=local.length+filename.length+data.length;
+  }
+  const dir=Buffer.concat(catalog),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(files.length,8);end.writeUInt16LE(files.length,10);end.writeUInt32LE(dir.length,12);end.writeUInt32LE(offset,16);
+  return Buffer.concat([...blocks,dir,end]);
+}
+test('VS-007: local archive sort/label, independent stereo sides, common loop & rebuild phase',async()=>{
+  const zip=makeZip([['take/02_Piano.wav',2],['take/01_Kick.wav',1]]);
+  function buffer(ch,length,rate,amp=0){
+    const channels=Array.from({length:ch},(_,i)=>new Float32Array(length).fill(amp*(i+1)));
+    return {numberOfChannels:ch,length,sampleRate:rate,duration:length/rate,getChannelData:i=>channels[i]};
+  }
+  const decoder={decodeAudioData:async bytes=>{const value=new Uint8Array(bytes)[0];return buffer(value,8000,8000,.1*value);},createBuffer:buffer};
+  const bank=await readMultitrack([{name:'excerpt.zip',size:zip.length,arrayBuffer:async()=>zip.buffer.slice(zip.byteOffset,zip.byteOffset+zip.byteLength)}],{createDecoder:()=>decoder});
+  assert.deepEqual(bank.tracks.map(t=>t.label),['Kick','Piano L','Piano R']);
+  assert.equal(bank.loopSeconds,1);assert.equal(bank.fileCount,2);
+  assert.ok(bank.tracks.every(t=>t.buffer.getChannelData(0)[0]===0&&t.buffer.getChannelData(0).at(-1)===0));
+  assert.ok(Math.abs(bank.tracks[2].buffer.getChannelData(0)[4000]-.4)<1e-6);
+  const state=createDemoState(),ctx=new Context(),graph=createRoutingGraph(ctx,()=>bank);
+  const opts={testPort:'port:local-in:01',listenTarget:'main:LR',sourceMode:'jazz',multitrackCount:3,multitrackVersion:1},plan=()=>compileRoutingPlan(state,opts);
+  assert.deepEqual(plan().sourcePorts,['port:local-in:01','port:local-in:02','port:local-in:03']);
+  graph.apply(plan(),.5,{immediate:true});graph.start();
+  const a=ctx.nodes.filter(n=>n.kind==='buffer');assert.equal(a.length,3);assert.ok(a.every(n=>n.loopEnd===1&&n.starts[0][1]===0));
+  ctx.currentTime=1.5;state.session.selectedChannelId='in:03';graph.apply(plan(),.5);
+  const b=ctx.nodes.filter(n=>n.kind==='buffer').slice(3);
+  assert.equal(b.length,3);assert.ok(b.every(n=>n.starts[0][1]===.5));graph.dispose();
 });

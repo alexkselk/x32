@@ -5,14 +5,14 @@ import { DEMO_TRACKS } from './virtualSources.js';
 // The starter mix is deliberately separate from the audio transport.
 // Only the documented strip controls are changed; routing, processing and
 // session context remain exactly as the user left them.
-export function prepareDemoMix(current){
+export function prepareDemoMix(current,tracks=DEMO_TRACKS){
   const state=structuredClone(current),changes=[];
   function set(id,key,value){
     const p=state.console.channels[id].parameters;
     if(p[key]===value)return;
     changes.push({id,key,before:p[key],after:value});p[key]=value;
   }
-  for(const t of DEMO_TRACKS){
+  for(const t of tracks){
     const pair=linkedPair(state,t.channelId);
     if(pair&&pair[0]!==t.channelId)continue;
     for(const id of pair??[t.channelId]){

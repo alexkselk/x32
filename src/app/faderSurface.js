@@ -7,7 +7,7 @@ import { DEMO_TRACKS } from '../audio/sources/virtualSources.js';
 import { positionToDb,dbToPosition,displayDb,FADER_MAX } from './faderScale.js';
 
 const labels=new Map([...CHANNELS,...DCA_GROUPS].map(x=>[x.id,x.label]));
-const demoLabels=new Map(DEMO_TRACKS.map(x=>[x.port,x.label]));
+
 const shortSource=id=>id?.replace('port:local-in:','Local ').replace('port:aux-in:','Aux ').replace('port:usb-playback:','USB ').replace('port:aes50-a-in:','AES A ').replace('port:aes50-b-in:','AES B ').replace('port:card-in:','Card ')??'';
 const element=(tag,className,text)=>{
   const el=document.createElement(tag);if(className)el.className=className;if(text!==undefined)el.textContent=text;return el;
@@ -31,7 +31,7 @@ function meterValue(m,reading){
 /** One persistent DOM strip per physical control: input events never replace the dragged element. */
 export function mountFaderSurface(store){
   const $=id=>document.getElementById(id);
-  const strips=[];let demoMode=false;
+  const strips=[];let sourceTracks=null,sourceLabels=new Map();
   const dispatch=(type,fields)=>store.dispatch({type,actor:'user',...fields});
   function createStrip(controlId,host,master=false){
     const root=element('div','surface-strip'+(master?' surface-master':''));
@@ -95,7 +95,7 @@ export function mountFaderSurface(store){
       if(s.baseId!==id)for(const m of s.meters)meterValue(m,null);
       s.baseId=id;s.binding=b;
       const channel=id&&state.console.channels[id],source=channel?resolveChannelSource(state,id):null;
-      const label=labels.get(id)??'—',instrument=demoMode&&source?demoLabels.get(source.sourceId):null;
+      const label=labels.get(id)??'—',instrument=source?sourceLabels.get(source.sourceId):null;
       const pair=linkedPair(state,id);
       s.number.textContent=label+(pair?' · '+stereoSide(id):'');s.root.dataset.linked=String(!!pair);
       s.number.title=pair?'Stereo Link '+pair.map(x=>labels.get(x)).join(' / '):label;
@@ -148,5 +148,9 @@ export function mountFaderSurface(store){
   });
   store.subscribe(state=>{update(state);renderSelected(state);});
   update(store.getState());renderSelected(store.getState());
-  return Object.freeze({setDemoMode(active){if(demoMode!==!!active){demoMode=!!active;update(store.getState());}},renderMeters});
+  function setSourceTracks(tracks){
+    if(tracks===sourceTracks)return;
+    sourceTracks=tracks;sourceLabels=new Map((tracks??[]).map(t=>[t.port,t.label]));update(store.getState());
+  }
+  return Object.freeze({setSourceTracks,setDemoMode(active){setSourceTracks(active?DEMO_TRACKS:null);},renderMeters});
 }
