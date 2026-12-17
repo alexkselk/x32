@@ -6,7 +6,8 @@ import { resolveChannelSource, configuredSendMode } from '../core/routing/model.
 import { stereoPair, stereoSide, linkedPair } from '../core/routing/stereo.js';
 import { CHANNELS } from '../core/registry/entities.js';
 import { findParameter } from '../core/registry/parameters.js';
-import { bandCoefficients,responseDb,readBands } from '../audio/dsp/channelDSP.js';
+import { readBands } from '../audio/dsp/channelDSP.js';
+import { mountEqGraph } from './eqGraph.js';
 import { TAP_IDS } from '../audio/engine/testPath.js';
 
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
@@ -15,7 +16,7 @@ const types={'low-cut':'Low Cut','low-shelf':'Low Shelf','peak':'PEQ','veq':'VEQ
 export function mountChannelPanel(store){
   const $=id=>document.getElementById(id);
   const title=$('processing-selected'),inputLevel=$('processing-input-level'),inputBar=$('processing-input-bar');
-  const controls=[],tabs=[],pages={};let current='home',band=0,rate=48000,selected=null;
+  const controls=[],tabs=[],pages={};let current='home',band=0,graphSelection=0,selected=null;
   const state=()=>store.getState(),channel=s=>s.console.channels[s.session.selectedChannelId];
   const bind=(s,id,physical=false)=>{
     const target=physical?resolveChannelSource(s,s.session.selectedChannelId)?.sourceId:s.session.selectedChannelId;
@@ -171,46 +172,46 @@ export function mountChannelPanel(store){
   ])add(compControls,label,id,opts);comp.append(compControls);
   function grBox(host,label){const box=el('div','process-gr'),txt=el('span','',label),meter=el('meter',''),read=el('output','', '—');meter.min=0;meter.max=60;meter.value=0;meter.setAttribute('aria-label',label);box.append(txt,meter,read);host.append(box);return {meter,read};}
   const grGate=grBox(gate,'Gate reduction'),grComp=grBox(comp,'Dynamics reduction');
-  const eq=pages.eq,eqLayout=el('div','process-eq-layout'),graph=el('canvas','process-eq-graph');graph.width=680;graph.height=150;graph.setAttribute('role','img');graph.setAttribute('aria-label','Расчётная амплитудно-частотная характеристика EQ');
+  const eq=pages.eq,eqLayout=el('div','process-eq-layout'),graph=el('canvas','process-eq-graph');graph.width=900;graph.height=260;graph.setAttribute('role','img');graph.setAttribute('aria-label','Интерактивная АЧХ EQ и спектр RTA');
   const eqSide=el('div','process-eq-side'),eqButtons=el('div','process-band-buttons'),bandButtons=[];
-  for(let i=0;i<6;i++){const btn=el('button','process-band',String(i+1));btn.type='button';btn.addEventListener('click',()=>{band=i;render(state());});eqButtons.append(btn);bandButtons.push(btn);}
+  for(let i=0;i<6;i++){const btn=el('button','process-band',String(i+1));btn.type='button';btn.addEventListener('click',()=>{band=i;graphSelection=i;render(state());});eqButtons.append(btn);bandButtons.push(btn);}
   const eqControls=el('div','process-grid eq-controls'),bp=key=>()=>`eq.${band+1}.${key}`;
   add(eqControls,'EQ','eq.enabled');add(eqControls,'Filter',bp('type'));add(eqControls,'Frequency',bp('frequencyHz'),{scale:'log'});
   const selectedType=s=>channel(s).parameters[bp('type')()];
   add(eqControls,'Gain',bp('gainDb'),{enabled:s=>!['low-cut','high-cut'].includes(selectedType(s))});
   add(eqControls,'Q',bp('q'),{enabled:s=>['peak','veq'].includes(selectedType(s))});
-  eqSide.append(eqButtons,eqControls);eqLayout.append(graph,eqSide);eq.append(eqLayout);
-  function plot(p){
-    const ctx=graph.getContext?.('2d');if(!ctx)return;
-    const W=graph.width,H=graph.height,left=39,right=W-10,top=10,bottom=H-22;
-    const x=f=>left+(right-left)*Math.log(f/20)/Math.log(1000);
-    const y=db=>top+(bottom-top)*(18-Math.max(-18,Math.min(18,db)))/36;
-    ctx.fillStyle='#12191e';ctx.fillRect(0,0,W,H);ctx.font='10px system-ui';ctx.lineWidth=1;
-    for(const db of [-12,0,12]){ctx.strokeStyle=db===0?'#69787c':'#303e44';ctx.beginPath();ctx.moveTo(left,y(db));ctx.lineTo(right,y(db));ctx.stroke();ctx.fillStyle='#a5b3b8';ctx.fillText(db+' dB',2,y(db)+3);}
-    for(const f of [20,50,100,200,500,1000,2000,5000,10000,20000]){ctx.strokeStyle='#303e44';ctx.beginPath();ctx.moveTo(x(f),top);ctx.lineTo(x(f),bottom);ctx.stroke();ctx.fillStyle='#9caeb4';ctx.fillText(f>=1000?f/1000+'k':f,x(f)-8,H-6);}
-    const bands=readBands(p),coeff=bands.map(b=>bandCoefficients(b.type,b.hz,b.db,b.q,rate));
-    ctx.beginPath();for(let i=0;i<=480;i++){const f=20*1000**(i/480),db=p['eq.enabled']?coeff.reduce((a,c)=>a+responseDb(c,f,rate),0):0;const px=x(f),py=y(db);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
-    ctx.strokeStyle=p['eq.enabled']?'#81dfac':'#849297';ctx.lineWidth=2;ctx.stroke();
-    if(p['eq.enabled'])for(const [i,b] of bands.entries()){const db=coeff.reduce((v,c)=>v+responseDb(c,b.hz,rate),0);ctx.fillStyle=i===band?'#f0c579':'#80c6a9';ctx.beginPath();ctx.arc(x(b.hz),y(db),4,0,2*Math.PI);ctx.fill();}
-  }
+  const lcToggle=add(eqControls,'Low Cut','channel.hpfEnabled');lcToggle.id='eq-low-cut-switch';
+  const lcHz=add(eqControls,'Low Cut Hz','channel.hpfHz',{scale:'log'});lcHz.id='eq-low-cut-hz';
+  const plotBox=el('div','eq-plot-box'),legend=el('div','eq-legend'),rtaButton=el('button','process-band','RTA ON'),rtaStatus=el('span','eq-rta-status');
+  rtaButton.type='button';rtaButton.setAttribute('aria-pressed','true');
+  legend.append(rtaButton,rtaStatus,el('span','eq-lowcut-legend','LC · Low Cut'));
+  const help=el('p','process-source','Точки: ↔ частота, ↕ gain; колесо / два пальца — Q (PEQ / VEQ). LC и Cut — только частота.');
+  plotBox.append(graph,legend,help);
+  eqSide.append(eqButtons,eqControls);eqLayout.append(plotBox,eqSide);eq.append(eqLayout);
+  const eqGraph=mountEqGraph(graph,{store,visible:()=>current==='eq',getBand:()=>graphSelection,selectBand:index=>{
+    graphSelection=index;if(index!=='hpf')band=index;render(state());
+  },status:rtaStatus});
+  let rtaOn=true;
+  rtaButton.addEventListener('click',()=>{rtaOn=!rtaOn;rtaButton.textContent='RTA '+(rtaOn?'ON':'OFF');rtaButton.setAttribute('aria-pressed',String(rtaOn));eqGraph.setRta(rtaOn);});
   function render(s){
     const ch=channel(s),p=ch.parameters,src=resolveChannelSource(s,ch.id);
-    if(selected!==ch.id){selected=ch.id;inputLevel.textContent='—';inputBar.value=-60;for(const m of [grGate,grComp]){m.meter.value=0;m.read.textContent='—';}}
+    if(selected!==ch.id){selected=ch.id;graphSelection=band;inputLevel.textContent='—';inputBar.value=-60;for(const m of [grGate,grComp]){m.meter.value=0;m.read.textContent='—';}}
     title.textContent=ch.label+(linkedPair(s,ch.id)?' · '+stereoSide(ch.id)+' LINK':'')+(src?' · '+src.sourceId.replace('port:',''):'');
     source.textContent=ch.type==='input'?(bind(s,'headAmp.gainDb',true)?'Gain — физический виртуальный вход. Trim — только выбранный канал. 48V не подаёт реальное питание.':'Цифровой источник: доступен Trim, физический HA недоступен.'):'Предусилитель, Gate и Compressor доступны входным CH 1–32.';
     drawHome(s,ch,src);
     preControls.hidden=ch.type!=='input';source.hidden=['bus','matrix'].includes(ch.type);
     if(ch.type!=='input'&&['gate','dynamics'].includes(current))current='home';
     for(const t of tabs){if(t.id==='sends')t.button.textContent=ch.type==='matrix'?'FEEDS':'SENDS';t.button.disabled=ch.type!=='input'&&['gate','dynamics'].includes(t.id);t.button.setAttribute('aria-pressed',String(t.id===current));t.button.dataset.on=String(!!p[t.enabledParam]);pages[t.id].hidden=t.id!==current;}
-    const bandCount=readBands(p).length;if(band>=bandCount)band=bandCount-1;
+    const bandCount=readBands(p).length;if(band>=bandCount){band=bandCount-1;graphSelection=band;}if(graphSelection==='hpf'&&ch.type!=='input')graphSelection=band;
     bandButtons.forEach((b,i)=>{b.hidden=i>=bandCount;b.setAttribute('aria-pressed',String(i===band));});
     for(const c of controls)c.draw(s);
-    if(current==='eq')plot(p);
+    lcToggle.disabled=lcHz.disabled=ch.type!=='input';
+    eqGraph.draw();
   }
   store.subscribe(render);render(state());
-  return {renderMeters(telemetry){
+  return {wantsSpectrum:()=>eqGraph.wantsSpectrum(),renderMeters(telemetry){
     sends.renderMeters(telemetry);fx.renderMeters(telemetry);
-    if(telemetry?.sampleRate&&rate!==telemetry.sampleRate){rate=telemetry.sampleRate;if(current==='eq')plot(channel(state()).parameters);}
+    eqGraph.update(telemetry);
     const m=telemetry?.valid?telemetry.taps?.[TAP_IDS.input]:null;
     inputLevel.textContent=m?format(m.peakDbfs,'dBFS'):'—';inputBar.value=m?Math.max(-60,Math.min(0,m.peakDbfs)):-60;
     for(const [meter,kind] of [[grGate,'gate'],[grComp,'dynamics']]){

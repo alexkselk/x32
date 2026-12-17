@@ -13,17 +13,17 @@ export async function prepareRoutingContext(context){
   if(!context.audioWorklet||typeof globalThis.AudioWorkletNode!=='function')throw new Error('Для обработки каналов нужен AudioWorklet (HTTPS и современный браузер).');
   if(!prepared.has(context)){await context.audioWorklet.addModule(new URL('../dsp/channelWorklet.js?v=07.6',import.meta.url));prepared.add(context);}
 }
-const topology=plan=>JSON.stringify([plan.nodes,plan.edges.map(e=>[e.from,e.to]),plan.meters,plan.output,plan.sourceMode,plan.sourcePorts,Object.entries(plan.effects??{}).map(([id,e])=>[id,e.kind])]);
+const topology=plan=>JSON.stringify([plan.nodes,plan.edges.map(e=>[e.from,e.to]),plan.meters,plan.spectrum,plan.output,plan.sourceMode,plan.sourcePorts,Object.entries(plan.effects??{}).map(([id,e])=>[id,e.kind])]);
 export function createRoutingGraph(context){
   let nodes=[],sources=[],active=false,disposed=false,key=null,edgeGains=[],volumeGains=[],values=[],meters={},readyAt=Infinity,delay=0;
-  const buffers=new Map();let mode=null,epoch=null,stages=new Map(),selectedChannel=null;
+  const buffers=new Map();let mode=null,epoch=null,stages=new Map(),selectedChannel=null,spectrumNode=null,spectrumReadyAt=Infinity;
   const make=fn=>{const n=fn();nodes.push(n);return n;};
   const gain=(v=1)=>{const n=make(()=>context.createGain());n.gain.value=v;n.channelCount=1;n.channelCountMode='explicit';return n;};
   const clear=()=>{
     for(const source of sources){try{source.stop();}catch{}}
     for(const n of nodes.reverse()){try{n.disconnect();}catch{}}
     for(const stage of stages.values()){if(stage.node.port){stage.node.port.postMessage({dispose:true});stage.node.port.close();}}stages.clear();
-    nodes=[];sources=[];edgeGains=[];volumeGains=[];values=[];meters={};key=null;
+    nodes=[];sources=[];edgeGains=[];volumeGains=[];values=[];meters={};key=null;spectrumNode=null;spectrumReadyAt=Infinity;
   };
   function meter(id,from,outputIndex=0){
     const n=make(()=>context.createAnalyser());n.fftSize=METER_WINDOW;n.channelCount=1;n.channelCountMode='explicit';
@@ -67,6 +67,12 @@ export function createRoutingGraph(context){
       });
     }
     for(const [id,from] of Object.entries(plan.meters))meter(id,map.get(from));
+    if(plan.spectrum&&map.has(plan.spectrum)){
+      spectrumNode=make(()=>context.createAnalyser());spectrumNode.fftSize=8192;spectrumNode.smoothingTimeConstant=.72;
+      spectrumNode.channelCount=1;spectrumNode.channelCountMode='explicit';
+      map.get(plan.spectrum).connect(spectrumNode);
+      spectrumReadyAt=context.currentTime+spectrumNode.fftSize/context.sampleRate;
+    }
     const merger=make(()=>context.createChannelMerger(2));
     if(prepared.has(context)){
       const limiter=make(()=>new AudioWorkletNode(context,'x32-monitor-limiter',{
@@ -145,7 +151,7 @@ export function createRoutingGraph(context){
       readyAt=Math.max(readyAt,context.currentTime+delay+(METER_WINDOW+256)/context.sampleRate);
     },
     isReady(){return active&&!disposed&&key!==null&&context.currentTime>=readyAt;},
-    measure(){
+    measure({spectrum=false}={}){
       if(!this.isReady())return null;
       if([...stages.values()].some(s=>s.error))throw new Error('Ошибка DSP AudioWorklet');
       const out={};
@@ -153,6 +159,10 @@ export function createRoutingGraph(context){
       for(const kind of ['gate','dynamics']){
         const stage=stages.get(selectedChannel+'/mono/'+kind);
         if(stage?.reduction!==null&&stage?.reduction!==undefined)out['processing:'+kind]={gainReductionDb:stage.reduction};
+      }
+      if(spectrum&&spectrumNode?.getFloatFrequencyData&&context.currentTime>=spectrumReadyAt){
+        const valuesDb=new Float32Array(spectrumNode.frequencyBinCount);spectrumNode.getFloatFrequencyData(valuesDb);
+        out['processing:rta']={channelId:selectedChannel,binHz:context.sampleRate/spectrumNode.fftSize,valuesDb};
       }
       const limiter=stages.get('monitor:limiter');
       if(limiter?.reduction!=null)out['monitor:limiter']={gainReductionDb:limiter.reduction};

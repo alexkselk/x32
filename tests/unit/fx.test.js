@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createInitialState,createConsoleStore,serializeState,deserializeState } from '../../src/core/state/index.js';
 import { compileRoutingPlan } from '../../src/audio/engine/routingPlan.js';
 import { createFxStage,fxConfig } from '../../src/audio/dsp/fxDSP.js';
-import { prepareFxExample } from '../../src/app/fxPanel.js';
 
 const cmd=(store,type,fields)=>store.dispatch({type,actor:'user',...fields});
 const set=(store,targetId,parameterId,value)=>cmd(store,'parameter.set',{targetId,parameterId,value});
@@ -20,7 +19,8 @@ test('FX-001: wet-only bus routing, independent sources, real return path; Matri
   assert.equal(cmd(store,'routing.commit',{routeKind:'fx-input',targetId:'fx:01',value:{L:'matrix:01',R:'bus:14'},expectedRevision:0}).ok,false);
   assert.ok(cmd(store,'routing.commit',{routeKind:'fx-input',targetId:'fx:01',value:{L:'bus:13',R:'bus:14'},expectedRevision:0}).ok);
   assert.ok(set(store,'fx:01','fx.algorithm','stereo-delay').ok);
-  const example=prepareFxExample(store.getState(),'fx:01');
+  assert.ok(set(store,'fxret:01:L','channel.faderDb',-8).ok);
+  const example=store.getState();
   assert.equal(example.console.channels['in:01'].parameters['channel.faderDb'],c.channels['in:01'].parameters['channel.faderDb']);
   const g=plan(example);
   assert.ok(edge(g,'bus:13/mono/post','fx:01/L/in'));
@@ -105,4 +105,20 @@ test('FX-004: v4 migration preserves routing and initializes effects off',()=>{
   assert.deepEqual(next.console.routing.fxInputRoutes['fx:03'],{L:'bus:15',R:'bus:15'});
   assert.equal(next.console.fx['fx:03'].parameters['fx.algorithm'],'off');
   assert.equal(next.console.channels['in:01'].parameters['channel.faderDb'],-11);
+});
+
+test('FX-006: explicit outputs repatch wet edges without changing levels and reject loops/duplicate sides',()=>{
+  const store=createConsoleStore(),route=(value)=>cmd(store,'routing.commit',{routeKind:'fx-output',targetId:'fx:01',value,expectedRevision:store.getState().revision});
+  set(store,'fx:01','fx.algorithm','hall');set(store,'fxret:02:L','channel.faderDb',-7);
+  const old=store.getState();
+  assert.ok(route({L:'fxret:02:L',R:'off'}).ok);
+  const s=store.getState(),g=plan(s);
+  assert.deepEqual(s.console.routing.inputSources['fxret:01:L'],{sourceId:'off',component:'mono'});
+  assert.deepEqual(s.console.channels,old.console.channels);
+  assert.ok(edge(g,'fx:01/L/wet','fxret:02:L/raw'));
+  assert.equal(edge(g,'fx:01/L/wet','fxret:01:L/raw'),undefined);
+  assert.deepEqual(deserializeState(serializeState(s)),s);
+  assert.equal(route({L:'fxret:02:L',R:'fxret:02:L'}).error.code,'INVALID_ROUTE');
+  assert.ok(set(store,'send:fxret:01:L>bus:13','send.levelDb',0).ok);
+  assert.equal(route({L:'fxret:01:L',R:'off'}).error.code,'ROUTING_CYCLE');
 });

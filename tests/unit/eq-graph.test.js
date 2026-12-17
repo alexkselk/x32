@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createConsoleStore } from '../../src/core/state/index.js';
+import { compileRoutingPlan } from '../../src/audio/engine/routingPlan.js';
+import { mountEqGraph,eqMarkers } from '../../src/app/eqGraph.js';
+
+test('EQ graph: pointer drag atomically sets frequency/gain, shares stereo pair, wheel changes Q, stale drag aborts',()=>{
+  const store=createConsoleStore(),dispatch=(fields)=>store.dispatch({actor:'user',...fields});
+  dispatch({type:'parameter.set',targetId:'in:01',parameterId:'channel.stereoLinked',value:true});
+  const p=()=>store.getState().console.channels['in:01'].parameters;
+  const handlers={},canvas={width:900,height:260,getBoundingClientRect:()=>({left:0,top:0,width:900,height:260}),addEventListener:(name,fn)=>handlers[name]=fn};
+  let selected=1;
+  mountEqGraph(canvas,{store,visible:()=>true,getBand:()=>selected,selectBand:i=>selected=i,status:{}});
+  const mark=eqMarkers(p(),{left:42,right:855,top:15,bottom:233})[1];
+  const event=(x,y)=>({clientX:x,clientY:y,pointerId:1,pointerType:'mouse',button:0,preventDefault(){}});
+  handlers.pointerdown(event(mark.x,mark.y));
+  const revision=store.getState().revision;
+  handlers.pointermove(event(mark.x+80,mark.y-35));
+  assert.equal(store.getState().revision,revision+1);
+  assert.ok(p()['eq.2.frequencyHz']>400);assert.ok(p()['eq.2.gainDb']>0);
+  assert.equal(store.getState().console.channels['in:02'].parameters['eq.2.gainDb'],p()['eq.2.gainDb']);
+  dispatch({type:'channel.select',targetId:'in:03'});
+  const before=store.getState();handlers.pointermove(event(mark.x+100,mark.y-50));assert.equal(store.getState(),before);
+  handlers.pointerup(event(mark.x,mark.y));
+  dispatch({type:'channel.select',targetId:'in:01'});
+  const changed=eqMarkers(p(),{left:42,right:855,top:15,bottom:233})[1],q=p()['eq.2.q'];
+  handlers.wheel({...event(changed.x,changed.y),deltaY:-100,deltaMode:0});assert.ok(p()['eq.2.q']>q);
+  const plan=compileRoutingPlan(store.getState(),{testPort:'port:local-in:01',listenTarget:'main:LR',surfaceMeters:true});
+  assert.equal(plan.spectrum,'in:01/mono/post-eq');assert.ok(plan.nodes.some(n=>n.id===plan.spectrum));
+});

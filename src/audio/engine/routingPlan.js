@@ -133,6 +133,7 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
   }
   const selected=state.session.selectedChannelId;
   const channel=selected==='main:LR'?'main:LR':selected,comp=selected==='main:LR'?'L':'mono';
+  const spectrum=afterEq(channel,comp);
   const meters={
     [TAP_IDS.input]:beforeEq(channel,comp),
     [TAP_IDS.channel]:post(channel,comp),
@@ -152,10 +153,10 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
   for(const e of edges){if(!incoming.has(e.to))incoming.set(e.to,[]);incoming.get(e.to).push(e);}
   const keep=new Set(sourcePorts);
   function visit(id){if(keep.has(id)&&!sourcePorts.includes(id))return;keep.add(id);for(const e of incoming.get(id)??[])if(!keep.has(e.from))visit(e.from);}
-  for(const id of [...Object.values(meters),...output])visit(id);
+  for(const id of [...Object.values(meters),spectrum,...output])visit(id);
   const materialNodes=[...nodes.values()].filter(n=>keep.has(n.id));
   const materialEdges=edges.filter(e=>keep.has(e.from)&&keep.has(e.to));
   const materialEffects=Object.fromEntries(Object.entries(effects).filter(([id])=>keep.has(id)));
-  return {effects:materialEffects,selectedChannel:channel,nodes:materialNodes,edges:materialEdges,meters,output,testPort,listenTarget,sourceMode,sourcePorts,
+  return {effects:materialEffects,selectedChannel:channel,nodes:materialNodes,edges:materialEdges,meters,spectrum,output,testPort,listenTarget,sourceMode,sourcePorts,
     totalNodes:nodes.size,totalEdges:edges.length};
 }

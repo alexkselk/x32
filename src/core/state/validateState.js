@@ -1,4 +1,4 @@
-import { validChannelSource, validAssignment, INPUT_BLOCKS, AUX_REMAP, DIGITAL_BLOCKS, findRoutingCycle, validFxInputRoute } from '../routing/model.js';
+import { validChannelSource, validAssignment, INPUT_BLOCKS, AUX_REMAP, DIGITAL_BLOCKS, findRoutingCycle, validFxInputRoute, FX_RETURN_IDS } from '../routing/model.js';
 import { STEREO_PAIRS, isLinkedChannelParameter, linkedSendIds, FX_LINKED_FIELDS } from '../routing/stereo.js';
 import { createInitialState } from './initialState.js';
 import { CHANNELS, SOURCE_TYPES, BANKS } from '../registry/entities.js';
@@ -124,6 +124,14 @@ export function validateState(state) {
       const p=fx.parameters;
       if(p?.['fx.lrLinked'])for(const field of FX_LINKED_FIELDS)
         if(p['fx.'+field+'L']!==p['fx.'+field+'R'])fail('console.fx.'+fx.id+'.parameters.fx.'+field+'R','FX L/R link mismatch');
+    }
+    const wetSources=new Set();
+    for(const id of FX_RETURN_IDS){
+      const a=state.console.routing.inputSources[id];
+      if(a.sourceId==='off')continue;
+      const key=a.sourceId+':'+a.component;
+      if(wetSources.has(key))fail('console.routing.inputSources.'+id,'FX output already assigned');
+      wetSources.add(key);
     }
     const cycle=findRoutingCycle(state);
     if(cycle)fail('console.routing', 'routing cycle: '+cycle.join(' → '));

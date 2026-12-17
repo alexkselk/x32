@@ -10,6 +10,7 @@ const ACTORS = new Set(['user', 'training', 'device', 'midi', 'system', 'replay'
 const RULES = Object.freeze({
   'routing.commit': { required: ['routeKind','targetId','value','expectedRevision'] },
   'destination.configureSends': { required: ['targetId','value','expectedRevision'] },
+  'eq.band.set': { required: ['targetId','band','frequencyHz','expectedRevision'], optional: ['gainDb'] },
   'parameter.set': { required: ['targetId', 'parameterId', 'value'] },
   'control.set': { required: ['controlId', 'targetId', 'parameterId', 'value', 'expectedRevision'] },
   'channel.select': { required: ['targetId'] },
@@ -124,6 +125,23 @@ function updateParameter(state, command) {
   return finishPatch(state,patch,['send.levelDb','send.tap','send.subgroupAssigned','fx.algorithm'].includes(parameterId));
 }
 
+// One graph gesture updates both coordinates and the linked partner atomically.
+function updateEqBand(state,command){
+  const {targetId,band,frequencyHz}=command;
+  if(!Number.isInteger(band)||band<1||band>6)return fail('INVALID_VALUE','Invalid EQ band');
+  const prefix='eq.'+band+'.',ch=state.console.channels[targetId],kind=ch?.parameters[prefix+'type'];
+  if(!kind)return fail('UNAVAILABLE_PARAMETER','EQ band unavailable');
+  const values={[prefix+'frequencyHz']:frequencyHz};
+  if(Object.hasOwn(command,'gainDb')){
+    if(['low-cut','high-cut'].includes(kind))return fail('UNAVAILABLE_PARAMETER','Cut filter has no gain');
+    values[prefix+'gainDb']=command.gainDb;
+  }
+  for(const [id,v] of Object.entries(values))if(!isParameterValue(findParameter(id),v))return fail('INVALID_VALUE','Value outside parameter definition');
+  const patch=parameterPatch(state);
+  for(const id of linkedPair(state,targetId)??[targetId])for(const [key,v] of Object.entries(values))patch.set('channels',id,key,v);
+  return finishPatch(state,patch);
+}
+
 // A linked destination pair is configured atomically as one stereo bus.
 function configureDestination(state,command){
   const ch=state.console.channels[command.targetId];
@@ -156,6 +174,8 @@ export function reduceCommand(state, command) {
       return applyRoute(state,command.routeKind,command.targetId,command.value);
     case 'destination.configureSends':
       return configureDestination(state,command);
+    case 'eq.band.set':
+      return updateEqBand(state,command);
     case 'parameter.set':
       return updateParameter(state, command);
     case 'control.set': {

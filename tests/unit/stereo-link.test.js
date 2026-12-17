@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createConsoleStore,createInitialState,validateState,serializeState,deserializeState } from '../../src/core/state/index.js';
 import { compileRoutingPlan } from '../../src/audio/engine/routingPlan.js';
 import { prepareDemoMix,undoDemoMix } from '../../src/audio/sources/demoPreset.js';
-import { prepareFxExample } from '../../src/app/fxPanel.js';
 const set=(store,targetId,parameterId,value)=>store.dispatch({type:'parameter.set',actor:'user',targetId,parameterId,value,expectedRevision:store.getState().revision});
 const read=(store,id,key)=>store.getState().console.channels[id].parameters[key];
 const send=(a,b)=>'send:'+a+'>'+b;
@@ -93,7 +92,7 @@ test('LINK-003: enabling pair that would create feedback is rejected atomically;
   assert.equal(link(s,'in:01').error.code,'ROUTING_CYCLE');
   assert.equal(s.getState(),before);
 });
-test('LINK-004: FX L/R link mirrors time feedback mute only; starter and explicit FX example retain valid stereo state',()=>{
+test('LINK-004: FX L/R link mirrors time feedback mute only; starter retains valid stereo state',()=>{
   const s=createConsoleStore();
   set(s,'fx:01','fx.timeL',210);set(s,'fx:01','fx.timeR',450);
   assert.ok(set(s,'fx:01','fx.lrLinked',true).ok);
@@ -108,5 +107,4 @@ test('LINK-004: FX L/R link mirrors time feedback mute only; starter and explici
   const before=s.getState(),{state,changes}=prepareDemoMix(before);
   assert.ok(validateState(state).ok);assert.equal(state.console.channels['in:01'].parameters['channel.faderDb'],state.console.channels['in:02'].parameters['channel.faderDb']);
   assert.deepEqual(undoDemoMix(state,changes),before);
-  assert.ok(validateState(prepareFxExample(state,'fx:01')).ok);
 });

@@ -108,12 +108,12 @@ export function createAudioEngine({ store, createContext = makeContext, compileP
     } catch (error) { fault(error); return false; }
   }
 
-  function readTelemetry() {
+  function readTelemetry({spectrum=false}={}) {
     if (lifecycle !== 'running' || context?.state !== 'running' || !graph)
       return { ...getStatus(), valid: false, taps: null, reason: 'not-running' };
     try {
       if (!graph.isReady()) return { ...getStatus(), valid: false, taps: null, reason: 'settling' };
-      const taps = graph.measure();
+      const taps = graph.measure({spectrum});
       if (!taps) return { ...getStatus(), valid: false, taps: null, reason: 'invalid-samples' };
       appliedRevision = scheduledRevision;
       return { ...getStatus(), valid: true, taps, sampleRate: context.sampleRate, audioTime: context.currentTime };

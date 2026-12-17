@@ -12,6 +12,15 @@ export const OUTPUT_TAPS = Object.freeze(['input','pre-eq','pre-fader','post-fad
 export const FX_INPUT_SOURCES = Object.freeze(['off',...CHANNELS.filter(c=>c.type==='bus').map(c=>c.id)]);
 export const validFxInputRoute = value => value && Object.getPrototypeOf(value)===Object.prototype &&
   Object.keys(value).length===2 && ['L','R'].every(side=>Object.hasOwn(value,side)&&FX_INPUT_SOURCES.includes(value[side]));
+export const FX_RETURN_IDS = Object.freeze(CHANNELS.filter(c=>c.type==='fxReturn').map(c=>c.id));
+export function fxOutputDestinations(state,slot){
+  const result={L:'off',R:'off'};
+  for(const id of FX_RETURN_IDS){const a=state.console.routing.inputSources[id];if(a?.sourceId===slot)result[a.component]=id;}
+  return result;
+}
+export const validFxOutputRoute = value => value && Object.getPrototypeOf(value)===Object.prototype &&
+  Object.keys(value).length===2 && ['L','R'].every(side=>Object.hasOwn(value,side)&&(value[side]==='off'||FX_RETURN_IDS.includes(value[side]))) &&
+  (value.L==='off'||value.L!==value.R);
 export const INPUT_SIGNALS = Object.freeze(seq(32,i=>`signal:${pad(i)}`));
 export const AUX_SIGNALS = Object.freeze(seq(4,i=>`aux-signal:${pad(i)}`));
 export const AUX_OUT_IDS = Object.freeze([...seq(6,i=>`port:aux-out:${pad(i)}`),'port:aes-ebu-out:01','port:aes-ebu-out:02']);
@@ -57,7 +66,7 @@ const pair = a=>a&&Object.getPrototypeOf(a)===Object.prototype&&Object.keys(a).l
 export function validChannelSource(targetId,a){
   const c=channels.get(targetId);
   if(!c||!pair(a)||typeof a.sourceId!=='string')return false;
-  if(c.type==='fxReturn'){const [,n,side]=targetId.split(':');return a.sourceId===`fx:${n}`&&a.component===side;}
+  if(c.type==='fxReturn')return (a.sourceId==='off'&&a.component==='mono')||(/^fx:0[1-4]$/.test(a.sourceId)&&['L','R'].includes(a.component));
   return ['input','aux'].includes(c.type)&&a.component==='mono'&&
     (a.sourceId==='off'||INPUT_SIGNALS.includes(a.sourceId)||AUX_SIGNALS.includes(a.sourceId)||inputPorts.includes(a.sourceId)||channels.get(a.sourceId)?.type==='bus');
 }
@@ -85,9 +94,9 @@ export function findRoutingCycle(state){
   for(const s of Object.values(state.console.sends))if(effectiveSendDb(s)!=='-inf')link(s.sourceId,s.destinationId);
   // A slot's active algorithm reserves each wet path even if its side is muted.
   // Turning an effect on is itself cycle-checked; OFF has no wet path.
-  for(const [id,route] of Object.entries(state.console.routing.fxInputRoutes)){
-    if(state.console.fx[id]?.parameters?.['fx.algorithm']==='off')continue;
-    for(const side of ['L','R'])if(route[side]!=='off')link(route[side],`fxret:${id.split(':')[1]}:${side}`);
+  for(const id of FX_RETURN_IDS){
+    const a=state.console.routing.inputSources[id],route=state.console.routing.fxInputRoutes[a.sourceId];
+    if(route&&state.console.fx[a.sourceId]?.parameters?.['fx.algorithm']!=='off'&&route[a.component]!=='off')link(route[a.component],id);
   }
   const done=new Set(),active=new Set(),stack=[];
   function visit(id){
@@ -117,6 +126,12 @@ export function applyRoute(state,kind,targetId,value){
   else if(kind==='channel-source'&&Object.hasOwn(r.inputSources,targetId)&&validChannelSource(targetId,value)&&channels.get(targetId)?.type!=='fxReturn')update('inputSources',targetId,{...value});
   else if(kind==='fx-input'&&Object.hasOwn(r.fxInputRoutes,targetId)&&validFxInputRoute(value))
     update('fxInputRoutes',targetId,{...value});
+  else if(kind==='fx-output'&&Object.hasOwn(r.fxInputRoutes,targetId)&&validFxOutputRoute(value)){
+    routing.inputSources={...r.inputSources};
+    for(const id of FX_RETURN_IDS)if(r.inputSources[id].sourceId===targetId)routing.inputSources[id]={sourceId:'off',component:'mono'};
+    for(const side of ['L','R'])if(value[side]!=='off')routing.inputSources[value[side]]={sourceId:targetId,component:side};
+    path=['console','routing','inputSources'];
+  }
   else if(['analog','aux','p16'].includes(kind)){
     const key={analog:'outputAssignments',aux:'auxAssignments',p16:'p16Assignments'}[kind];
     if(!Object.hasOwn(r[key],targetId)||!validAssignment(value,kind==='analog'))return reject('Invalid output assignment');

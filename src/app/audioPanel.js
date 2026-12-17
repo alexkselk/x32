@@ -33,7 +33,7 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
     }
   }
   const refresh = () => {
-    const telemetry = engine.readTelemetry();
+    const telemetry = engine.readTelemetry({spectrum:processing?.wantsSpectrum?.()===true});
     $('audio-state').textContent = statusNames[telemetry.status] ?? telemetry.status;
     $('audio-state').dataset.error = String(telemetry.status === 'fault');
     const gr=telemetry.valid?telemetry.taps?.['monitor:limiter']?.gainReductionDb:null;

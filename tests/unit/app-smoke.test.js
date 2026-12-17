@@ -105,17 +105,25 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     await map.get('processing-tabs').children[7].emit('click');
     const fx=map.get('processing-pages').children[7];
     assert.equal(fx.children[0].children.length,8);
-    await fx.children[4].children[0].emit('click'); // prepare FX example
+    const algorithm=fx.children[1].children[0].children[0];
+    algorithm.value='hall';await algorithm.emit('change');
+    const output=fx.children[1].children[2];
+    output.children[0].children[0].value='fxret:02:L';await output.children[0].children[0].emit('change');
+    await output.children[2].emit('click');
+    assert.match(fx.children[2].children[0].children[3].title,/2/);
+    output.children[0].children[0].value='fxret:01:L';await output.children[0].children[0].emit('change');
+    await output.children[2].emit('click');
+    await fx.children[4].children[0].emit('click'); // FX return bank, no mix changes
     assert.equal(leftBank[2].attributes['aria-pressed'],'true');
     assert.equal(map.get('sof').attributes['aria-pressed'],'false');
     assert.match(fx.children[0].children[0].textContent,/Hall Reverb/);
-    assert.equal(map.get('left-strips').children[8].children[6].textContent,'-8 dB');
+    assert.equal(map.get('left-strips').children[8].children[6].textContent,'−∞ dB');
     const lrL=fx.children[2].children[0].children[3],lrR=fx.children[2].children[1].children[3];
     assert.match(lrL.textContent,/ON$/);assert.match(lrR.textContent,/ON$/);
     await lrL.emit('click');
     assert.match(lrL.textContent,/OFF$/);
     assert.equal(map.get('left-strips').children[8].children[4].attributes['aria-pressed'],'false');
-    assert.equal(map.get('left-strips').children[8].children[6].textContent,'-8 dB');
+    assert.equal(map.get('left-strips').children[8].children[6].textContent,'−∞ dB');
     assert.match(lrR.textContent,/ON$/);
     const fxLink=fx.children[1].children[0].children[1];
     await fxLink.emit('click');assert.match(fxLink.textContent,/ON$/);

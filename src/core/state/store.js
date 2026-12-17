@@ -11,7 +11,7 @@ const deepFreeze = (value) => {
   }
   return value;
 };
-const auditFields = ['type', 'actor', 'routeKind', 'targetId', 'parameterId', 'value', 'controlId', 'expectedRevision', 'side', 'layer', 'active', 'indicatorMode'];
+const auditFields = ['type', 'actor', 'routeKind', 'targetId', 'parameterId', 'value', 'controlId', 'expectedRevision', 'band', 'frequencyHz', 'gainDb', 'side', 'layer', 'active', 'indicatorMode'];
 function summarize(command) {
   // Never retain raw project JSON or arbitrary objects in the event log.
   const out = {};
