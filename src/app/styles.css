@@ -141,7 +141,7 @@ header p{font-size:12px}
 #right-strips.surface-right{grid-template-columns:repeat(8,var(--surface-strip-w))}
 .surface-main{padding-left:9px;border-left:1px solid #56616a;background:#232a30}
 .surface-main .surface-strips{grid-template-columns:78px}
-.surface-strip{display:grid;grid-template-rows:17px 30px 28px 28px 24px auto 28px;gap:4px;min-width:0;max-width:100%;padding:5px 4px 6px;background:#171e24;border:1px solid #3e474f;border-radius:6px;position:relative}
+.surface-strip{display:grid;grid-template-rows:17px 30px 28px 28px 28px 24px auto 28px;gap:4px;min-width:0;max-width:100%;padding:5px 4px 6px;background:#171e24;border:1px solid #3e474f;border-radius:6px;position:relative}
 .surface-strip[data-selected=true]{border-color:#99d5c9;background:#213233;box-shadow:inset 0 0 0 1px #538c84}
 .surface-strip[data-send=true]{border-color:#b88843;background:#302a22}
 .surface-strip[data-kind=dca]{background:#1d252e}
@@ -151,6 +151,12 @@ header p{font-size:12px}
 .surface-number{font-variant-numeric:tabular-nums;color:#c6d3db;font-size:11px;font-weight:760;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .surface-name{font-size:11px;font-weight:560;text-align:center;line-height:1.13;color:#e5eff5;overflow:hidden;overflow-wrap:anywhere;display:flex;align-items:center;justify-content:center;background:#11171b;border-radius:4px;padding:2px}
 .surface-strip button{min-height:0;padding:3px 1px;line-height:1;font-size:10px;border-radius:4px;border:1px solid #46515a;background:#292f36;color:#bdc9d2;font-weight:750;white-space:nowrap;overflow:hidden}
+.surface-strip .surface-solo{order:1}
+.surface-strip .surface-mute,.surface-strip .surface-assign{order:2}
+.surface-strip .surface-well,.surface-strip .surface-read{order:3}
+.surface-strip .surface-solo[aria-pressed=true],.surface-clear-solo[aria-pressed=true]{background:#e8c15d;color:#29210e;border-color:#ffe39a}
+.surface-strip .surface-solo:disabled{opacity:.24}
+.monitor-solo-indicator{color:#ffe19a;font-size:12px;font-weight:750;white-space:nowrap}
 .surface-strip .surface-select[aria-pressed=true]{background:#a7dfca;color:#17362c;border-color:#c3ffe3}
 .surface-strip .surface-mute[aria-pressed=true]{background:#a84343;color:#fff4f3;border-color:#f58d88}
 .surface-strip .surface-mute[data-effective=true]{border-color:#d6ad66;color:#ffdca2}

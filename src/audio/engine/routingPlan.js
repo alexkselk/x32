@@ -22,7 +22,7 @@ const inputs=monoSources.filter(c=>['input','aux','fxReturn'].includes(c.type));
 // The complete logical graph is compiled; browser materializes only upstream nodes
 // of the chosen monitor and meters. All virtual transport ports remain independent.
 export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
-  const {testPort,listenTarget,sourceMode='sine',surfaceMeters=false,multitrackCount=0,multitrackVersion=0}=options;
+  const {testPort,listenTarget,sourceMode='sine',surfaceMeters=false,multitrackCount=0,multitrackVersion=0,monitorSolo=false,soloIds=[]}=options;
   if(!SOURCE_MODES.includes(sourceMode))throw new Error('Invalid source mode');
   const sourcePorts=sourcePortsFor(sourceMode,testPort,multitrackCount);
   if(!inputPorts.includes(testPort)||!LISTEN_TARGETS.includes(listenTarget))throw new Error('Invalid virtual test source/monitor');
@@ -146,7 +146,24 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
   }
   const monoListen=c.channels[listenTarget]?post(listenTarget):listenTarget;
   const listenPair=linkedPair(state,listenTarget);
-  const output=listenTarget==='main:LR'?[post('main:LR','L'),post('main:LR','R')]:listenPair?listenPair.map(id=>post(id)):[monoListen,monoListen];
+  const normalOutput=listenTarget==='main:LR'?[post('main:LR','L'),post('main:LR','R')]:listenPair?listenPair.map(id=>post(id)):[monoListen,monoListen];
+  let output=normalOutput;
+  if(monitorSolo){
+    const active=new Set(soloIds.filter(id=>Object.hasOwn(c.channels,id)).flatMap(id=>linkedPair(state,id)??[id]));
+    output=['L','R'].map(side=>node('listen:solo:'+side));
+    // Keep every AFL tap connected at zero gain when inactive. Toggling SOLO
+    // only changes gains, not topology, source playback, or DSP state.
+    for(const [i,side] of ['L','R'].entries()){
+      const dest=output[i],normal='listen:normal:'+side;
+      link(normalOutput[i],normal);link(normal,dest,active.size?0:1);
+      link(post('main:LR',side),dest,active.has('main:LR')?1:0);
+      for(const ch of monoSources){
+        const id=ch.id,pan=c.channels[id].parameters['channel.pan']??0;
+        const gain=linkedPair(state,id)?(stereoSide(id)===side?stereoBalance(pan,side):0):monoPan(pan,side);
+        link(post(id),dest,active.has(id)?gain:0);
+      }
+    }
+  }
   // Pull the transitive dependencies of meters and outputs, excluding zero gains
   // only at materialization time? Keep zero edges for smooth parameter changes.
   const incoming=new Map();

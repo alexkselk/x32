@@ -15,7 +15,7 @@ const statusNames = { idle:'Не запущен', starting:'Запуск…', ru
   suspended:'Приостановлен', stopped:'Остановлен', fault:'Ошибка аудио' };
 const formatDb = value => value === -Infinity ? '−∞' : value.toFixed(1);
 
-export function mountAudioPanel(store,surface,processing,{engine=createRoutingAudioEngine({store}),audioSupported=isAudioSupported}={}) {
+export function mountAudioPanel(store,surface,processing,{engine=createRoutingAudioEngine({store}),audioSupported=isAudioSupported,soloMonitor=null}={}) {
   const $ = id => document.getElementById(id);
   for(const [id,items,initial] of [['test-port',inputPorts,'port:local-in:01'],['listen-target',LISTEN_TARGETS,'main:LR']]){
     for(const value of items){const option=document.createElement('option');option.value=value;option.textContent=id==='listen-target'?(CHANNELS.find(c=>c.id===value)?.label??value.replace('port:','')):value;$(id).append(option);}
@@ -68,6 +68,10 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
   }
   const refresh = () => {
     const telemetry = engine.readTelemetry({spectrum:processing?.wantsSpectrum?.()===true});
+    if(soloMonitor){
+      const count=soloMonitor.getEffectiveIds().length,indicator=$('monitor-solo-indicator');
+      indicator.hidden=!count;indicator.textContent=count?'SOLO AFL · '+count:'';
+    }
     $('audio-state').textContent = statusNames[telemetry.status] ?? telemetry.status;
     $('audio-state').dataset.error = String(telemetry.status === 'fault');
     const gr=telemetry.valid?telemetry.taps?.['monitor:limiter']?.gainReductionDb:null;
@@ -204,6 +208,7 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
   });
   globalThis.addEventListener?.('pagehide',()=>{void engine.stop();});
   store.subscribe(s=>{updateListenLabels(s);refresh();});
+  soloMonitor?.subscribe(ids=>{engine.configure({soloIds:ids});refresh();});
   updateListenLabels(store.getState());refresh();
   return engine;
 }

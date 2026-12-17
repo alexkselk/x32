@@ -141,6 +141,24 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     assert.equal(map.get('sof').disabled,false);
     await map.get('sof').emit('click');assert.equal(map.get('sof').attributes['aria-pressed'],'true');
     await map.get('sof').emit('click');assert.equal(map.get('sof').attributes['aria-pressed'],'false');
+    const beforeSolo=map.get('revision').textContent;
+    const soloL=map.get('left-strips').children[0].children[7],soloR=map.get('left-strips').children[1].children[7];
+    await soloL.emit('click');
+    assert.equal(soloL.attributes['aria-pressed'],'true');
+    assert.equal(soloR.attributes['aria-pressed'],'true');
+    await map.get('right-strips').children[0].children[7].emit('click');
+    assert.equal(map.get('clear-solo').textContent,'CLEAR SOLO · 3');
+    assert.equal(map.get('revision').textContent,beforeSolo);
+    assert.equal(map.get('monitor-solo-indicator').hidden,false);
+    await leftBank[1].emit('click');
+    assert.equal(soloL.attributes['aria-pressed'],'false');
+    assert.equal(map.get('clear-solo').textContent,'CLEAR SOLO · 3');
+    await map.get('clear-solo').emit('click');
+    await leftBank[0].emit('click');
+    assert.equal(soloL.attributes['aria-pressed'],'false');
+    assert.equal(soloR.attributes['aria-pressed'],'false');
+    assert.equal(map.get('clear-solo').disabled,true);
+    assert.equal(map.get('monitor-solo-indicator').hidden,true);
   } finally { if(old===undefined)delete globalThis.document;else globalThis.document=old; }
 });
 

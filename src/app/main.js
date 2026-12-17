@@ -4,6 +4,7 @@ import { CHANNELS, BANKS, pad } from '../core/registry/entities.js';
 import { deriveSofMode, getControlBinding } from '../core/selectors/index.js';
 import { MAX_SNAPSHOT_CHARS } from '../core/commands/index.js';
 import { mountRoutingPanel } from './routingPanel.js';
+import { createSoloMonitor } from './soloMonitor.js';
 import { mountFaderSurface } from './faderSurface.js';
 import { mountAudioPanel } from './audioPanel.js';
 
@@ -126,10 +127,11 @@ $('import').addEventListener('change',async()=>{
   try { const json=await file.text();dispatch('project.restore',{json,expectedRevision}); }
   catch { status('Не удалось прочитать файл',true); }
 });
-const surface=mountFaderSurface(store);
+const soloMonitor=createSoloMonitor(store);
+const surface=mountFaderSurface(store,soloMonitor);
 store.subscribe(render);
 render(store.getState());
 status('Модель и Command Engine готовы.');
 const processing=mountChannelPanel(store);
-mountAudioPanel(store,surface,processing);
+mountAudioPanel(store,surface,processing,{soloMonitor});
 mountRoutingPanel(store);

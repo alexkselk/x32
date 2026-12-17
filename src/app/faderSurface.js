@@ -4,6 +4,7 @@ import { surfaceBaseBinding,surfaceMeterId } from '../core/selectors/surface.js'
 import { resolveChannelSource, isSubgroupSend, effectiveSendDb } from '../core/routing/model.js';
 import { linkedPair, stereoSide } from '../core/routing/stereo.js';
 import { DEMO_TRACKS } from '../audio/sources/virtualSources.js';
+import { createSoloMonitor } from './soloMonitor.js';
 import { positionToDb,dbToPosition,displayDb,FADER_MAX } from './faderScale.js';
 
 const labels=new Map([...CHANNELS,...DCA_GROUPS].map(x=>[x.id,x.label]));
@@ -29,7 +30,7 @@ function meterValue(m,reading){
 }
 
 /** One persistent DOM strip per physical control: input events never replace the dragged element. */
-export function mountFaderSurface(store){
+export function mountFaderSurface(store,soloMonitor=createSoloMonitor(store)){
   const $=id=>document.getElementById(id);
   const strips=[];let sourceTracks=null,sourceLabels=new Map();
   const dispatch=(type,fields)=>store.dispatch({type,actor:'user',...fields});
@@ -38,6 +39,7 @@ export function mountFaderSurface(store){
     const number=element('div','surface-number');
     const name=element('div','surface-name');
     const select=button('surface-select','SELECT');
+    const solo=button('surface-solo','SOLO');
     const mute=button('surface-mute','MUTE');
     const assign=button('surface-assign','LR');
     const well=element('div','surface-well');
@@ -51,9 +53,9 @@ export function mountFaderSurface(store){
     meterBox.append(...meters.map(m=>m.shell));
     const read=element('output','surface-read');
     well.append(scale,slider,meterBox);
-    root.append(number,name,select,mute,assign,well,read);host.append(root);
+    root.append(number,name,select,mute,assign,well,read,solo);host.append(root);
     let gesture=null;
-    const strip={controlId,root,number,name,select,mute,assign,slider,meters,read,baseId:null,binding:null,master,clearGesture:()=>{gesture=null;}};
+    const strip={controlId,root,number,name,select,mute,assign,slider,meters,read,solo,baseId:null,binding:null,master,clearGesture:()=>{gesture=null;}};
     strips.push(strip);
     function begin(){
       const b=getControlBinding(store.getState(),controlId);
@@ -74,6 +76,10 @@ export function mountFaderSurface(store){
       const state=store.getState(),b=surfaceBaseBinding(state,controlId);
       if(b&&state.console.channels[b.targetId])dispatch('channel.select',{targetId:b.targetId,expectedRevision:state.revision});
     });
+    solo.addEventListener('click',()=>{
+      const b=surfaceBaseBinding(store.getState(),controlId);
+      if(b)soloMonitor.toggle(b.targetId);
+    });
     mute.addEventListener('click',()=>{
       const state=store.getState(),b=getControlBinding(state,controlId);
       if(!b)return;
@@ -89,6 +95,21 @@ export function mountFaderSurface(store){
   }
   for(const [side,n] of [['left',16],['right',8]])for(let i=1;i<=n;i++)createStrip(side+':'+pad(i),$(side+'-strips'));
   createStrip('main',$('main-strip'),true);
+  const clearSolo=$('clear-solo');
+  clearSolo.addEventListener('click',()=>soloMonitor.clear());
+  function renderSolo(state){
+    const active=new Set(soloMonitor.getEffectiveIds(state));
+    for(const s of strips){
+      s.solo.disabled=!Object.hasOwn(state.console.channels,s.baseId);
+      pressed(s.solo,active.has(s.baseId));
+      s.solo.setAttribute('aria-label','SOLO '+(labels.get(s.baseId)??'—'));
+      s.solo.title='AFL · после обработки и фейдера';
+    }
+    clearSolo.disabled=active.size===0;
+    pressed(clearSolo,active.size>0);
+    clearSolo.textContent='CLEAR SOLO'+(active.size?' · '+active.size:'');
+  }
+  soloMonitor.subscribe(()=>renderSolo(store.getState()));
   function update(state){
     for(const s of strips){
       const b=getControlBinding(state,s.controlId),base=surfaceBaseBinding(state,s.controlId),id=base?.targetId;
@@ -123,6 +144,7 @@ export function mountFaderSurface(store){
       if(s.master)s.assign.textContent='STEREO';
       for(const m of s.meters)m.shell.hidden=!channel;
     }
+    renderSolo(state);
   }
   function renderMeters(telemetry){
     if(telemetry?.reason==='settling'){
