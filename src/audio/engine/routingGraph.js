@@ -11,7 +11,7 @@ const shape=monitorGuardCurve();
 const prepared=new WeakSet();
 export async function prepareRoutingContext(context){
   if(!context.audioWorklet||typeof globalThis.AudioWorkletNode!=='function')throw new Error('Для обработки каналов нужен AudioWorklet (HTTPS и современный браузер).');
-  if(!prepared.has(context)){await context.audioWorklet.addModule(new URL('../dsp/channelWorklet.js?v=07.6',import.meta.url));prepared.add(context);}
+  if(!prepared.has(context)){await context.audioWorklet.addModule(new URL('../dsp/channelWorklet.js?v=07.9',import.meta.url));prepared.add(context);}
 }
 const topology=plan=>JSON.stringify([plan.nodes,plan.edges.map(e=>[e.from,e.to]),plan.meters,plan.spectrum,plan.output,plan.sourceMode,plan.sourcePorts,Object.entries(plan.effects??{}).map(([id,e])=>[id,e.kind])]);
 export function createRoutingGraph(context){
@@ -43,9 +43,13 @@ export function createRoutingGraph(context){
           if(context.audioWorklet||effect.config.enabled)throw new Error('AudioWorklet not prepared');
           n=gain(); // bypass-only Node contract stub
         }
-        const stage={node:n,kind:effect.kind,config:JSON.stringify(effect.config),reduction:null,error:false};stages.set(id,stage);
+        const stage={node:n,kind:effect.kind,config:JSON.stringify(effect.config),reduction:null,detectorDb:null,appliedGainDb:null,error:false};stages.set(id,stage);
         if(n.port)n.onprocessorerror=()=>{stage.error=true;};
-        if(n.port)n.port.onmessage=e=>{if(Number.isFinite(e.data?.gainReductionDb))stage.reduction=e.data.gainReductionDb;};
+        if(n.port)n.port.onmessage=e=>{
+          if(Number.isFinite(e.data?.gainReductionDb))stage.reduction=e.data.gainReductionDb;
+          stage.detectorDb=Number.isFinite(e.data?.detectorDb)?e.data.detectorDb:null;
+          stage.appliedGainDb=Number.isFinite(e.data?.appliedGainDb)?e.data.appliedGainDb:null;
+        };
         map.set(id,n);
       }else if(seconds){const n=make(()=>context.createDelay(.5));n.delayTime.value=seconds;map.set(id,n);}
       else map.set(id,gain());
@@ -121,7 +125,7 @@ export function createRoutingGraph(context){
       selectedChannel=plan.selectedChannel;
       for(const [id,e] of Object.entries(plan.effects??{})){
         const stage=stages.get(id),config=JSON.stringify(e.config);if(stage.config===config)continue;
-        changed=true;stage.config=config;stage.reduction=null;
+        changed=true;stage.config=config;stage.reduction=null;stage.detectorDb=null;stage.appliedGainDb=null;
         if(e.kind==='gain'){
           const p=stage.node.gain;
           if(immediate){p.cancelScheduledValues(now);p.setValueAtTime(e.config.value,now);}
@@ -158,7 +162,7 @@ export function createRoutingGraph(context){
       for(const [id,m] of Object.entries(meters)){m.node.getFloatTimeDomainData(m.samples);const v=measureSamples(m.samples);if(!v)return null;out[id]=v;}
       for(const kind of ['gate','dynamics']){
         const stage=stages.get(selectedChannel+'/mono/'+kind);
-        if(stage?.reduction!==null&&stage?.reduction!==undefined)out['processing:'+kind]={gainReductionDb:stage.reduction};
+        if(stage?.reduction!==null&&stage?.reduction!==undefined)out['processing:'+kind]={gainReductionDb:stage.reduction,channelId:selectedChannel,detectorDb:stage.detectorDb,appliedGainDb:stage.appliedGainDb};
       }
       if(spectrum&&spectrumNode?.getFloatFrequencyData&&context.currentTime>=spectrumReadyAt){
         const valuesDb=new Float32Array(spectrumNode.frequencyBinCount);spectrumNode.getFloatFrequencyData(valuesDb);

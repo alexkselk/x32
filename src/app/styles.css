@@ -296,3 +296,14 @@ header p{font-size:12px}
 .fx-algorithm #fx-lr-link{margin-top:4px}
 
 .eq-plot-box{min-width:0}.eq-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:11px}.eq-rta-status{color:#8ebed8}.eq-lowcut-legend{color:#edb265}.fx-header .fx-route{padding:6px;border:1px solid #34454c;border-radius:5px}
+
+/* Compact transfer plot: independent from the slider grid and responsive. */
+.process-transfer-layout{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);align-items:start;gap:14px}
+.process-transfer-plot{min-width:0}
+.process-transfer-graph{display:block;width:100%;height:auto;border-radius:5px;border:1px solid #34454c;box-sizing:border-box}
+.process-transfer-controls{min-width:0}
+.transfer-caption{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;padding:5px 1px 0;font-size:10px}
+.transfer-reference{color:#9baeb3}
+.transfer-status{color:#edb265;font-variant-numeric:tabular-nums}
+.process-transfer-controls .process-gr{border-top:1px solid #35454c;padding-top:8px;margin-top:12px}
+@media(max-width:760px){.process-transfer-layout{grid-template-columns:minmax(0,1fr)}.process-transfer-plot{width:100%;max-width:380px}}

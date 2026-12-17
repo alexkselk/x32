@@ -1,5 +1,5 @@
 import { createMonitorLimiter } from './monitorLimiter.js?v=07.6';
-import { createStage } from './channelDSP.js?v=07.6';
+import { createStage } from './channelDSP.js?v=07.9';
 import { createFxStage } from './fxDSP.js?v=07.6';
 class ChannelStage extends AudioWorkletProcessor {
   constructor(options){
@@ -12,7 +12,7 @@ class ChannelStage extends AudioWorkletProcessor {
     const out=outputs[0]?.[0];if(!out)return true;
     this.stage.process(inputs[0]?.[0],out);
     if((this.kind==='gate'||this.kind==='dynamics')&&++this.blocks%16===0)
-      this.port.postMessage({gainReductionDb:this.stage.reductionDb});
+      this.port.postMessage({gainReductionDb:this.stage.reductionDb,detectorDb:this.stage.detectorDb,appliedGainDb:this.stage.appliedGainDb});
     return true;
   }
 }

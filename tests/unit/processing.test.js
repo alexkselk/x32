@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInitialState, createConsoleStore, serializeState, deserializeState, validateState } from '../../src/core/state/index.js';
 import { compileRoutingPlan } from '../../src/audio/engine/routingPlan.js';
-import { createStage, bandCoefficients, responseDb, stageConfig, targetReduction } from '../../src/audio/dsp/channelDSP.js';
+import { createStage, bandCoefficients, responseDb, stageConfig, targetReduction, transferLevel } from '../../src/audio/dsp/channelDSP.js';
 import { runProcessingOfflineChecks } from '../../src/audio/engine/processingOffline.js';
+import { transferSegments } from '../../src/app/dynamicsGraph.js';
 import { measureSamples } from '../../src/audio/dsp/levels.js';
 const rate=48000,defaults=()=>createInitialState().console.channels['in:01'].parameters;
 const signal=(amp=.125,f=1000,seconds=.6)=>Float32Array.from({length:Math.round(rate*seconds)},(_,i)=>amp*Math.sin(2*Math.PI*f*i/rate));
@@ -72,3 +73,18 @@ test('CP-007 coefficient update and bypass transitions remain finite',()=>{
   p['eq.enabled']=false;stage.configure(stageConfig(p,'eq'));stage.process(x,out);close(level(out),level(x),.01);
 });
 test('CP-008 no fabricated offline tests without real browser context',async()=>assert.deepEqual(await runProcessingOfflineChecks(null),{available:false,results:[]}));
+
+test('CP-009 transfer plots follow hard gate switching, makeup/mix and the actual DSP gain',()=>{
+  const p=defaults();p['gate.thresholdDb']=-40;p['gate.rangeDb']=30;
+  const gate=stageConfig(p,'gate'),branches=transferSegments('gate',gate);
+  assert.equal(branches.length,2);
+  close(branches[0].at(-1)[1],-70,1e-5);close(branches[1][0][1],-40,1e-5);
+  gate.mode='ducker';close(transferLevel('gate',gate,-50),-50);close(transferLevel('gate',gate,-30),-60);
+  p['dynamics.enabled']=true;p['dynamics.thresholdDb']=-30;p['dynamics.mix']=50;p['dynamics.makeupDb']=6;
+  p['dynamics.attackMs']=1;
+  const config=stageConfig(p,'dynamics'),stage=createStage('dynamics',rate,config);
+  const x=new Float32Array(rate).fill(.25),y=new Float32Array(rate);stage.process(x,y);
+  close(stage.detectorDb,20*Math.log10(.25),.001);
+  close(stage.appliedGainDb,20*Math.log10(y.at(-1)/.25),.001);
+  close(transferLevel('dynamics',config,stage.detectorDb),stage.detectorDb+stage.appliedGainDb,.001);
+});

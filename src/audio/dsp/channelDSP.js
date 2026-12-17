@@ -42,8 +42,16 @@ export function targetReduction(kind,p,level){
   const k=p.kneeDb,factor=1-1/p.ratio;
   return k>0&&Math.abs(d)<k/2?factor*(d+k/2)**2/(2*k):factor*Math.max(0,d);
 }
+// Effective gain includes parallel dry/wet mix, makeup and bypass crossfade.
+export function dynamicsGain(kind,p,reductionDb,wet=1){
+  const mix=kind==='dynamics'?p.mix/100:1,makeup=kind==='dynamics'?p.makeupDb:0;
+  return 1+wet*mix*(amp(makeup-reductionDb)-1);
+}
+export function transferLevel(kind,p,level){
+  return level+20*Math.log10(Math.max(1e-8,dynamicsGain(kind,p,targetReduction(kind,p,level))));
+}
 export function createStage(kind,rate,initial){
-  let p=initial,gr=0,hold=0,peak=0,power=0,wet=p.enabled?1:0,filters=[];
+  let p=initial,gr=0,hold=0,peak=0,power=0,detectorDb=null,wet=p.enabled?1:0,filters=[];
   const makeFilter=(coef)=>({coef:[...coef],target:coef,changing:false,z1:0,z2:0});
   function updateFilters(){
     const coeff=kind==='hpf'?[bandCoefficients('low-cut',p.hz,0,1,rate)]:kind==='eq'?p.bands.map(b=>bandCoefficients(b.type,b.hz,b.db,b.q,rate)):[];
@@ -52,13 +60,13 @@ export function createStage(kind,rate,initial){
   updateFilters();
   function configure(next){p=next;updateFilters();}
   function process(input,output){
-    if(!p.enabled&&wet===0){for(const f of filters)if(f.changing){f.coef=[...f.target];f.changing=false;}if(input)output.set(input);else output.fill(0);return;}
+    if(!p.enabled&&wet===0){detectorDb=null;for(const f of filters)if(f.changing){f.coef=[...f.target];f.changing=false;}if(input)output.set(input);else output.fill(0);return;}
     const smooth=1-Math.exp(-1/(.005*rate)),detectorAlpha=1-Math.exp(-1/(.01*rate)),peakDecay=Math.exp(-1/(.015*rate));
     const attack=1-Math.exp(-1000/(Math.max(.1,p.attackMs??5)*rate)),release=1-Math.exp(-1000/(Math.max(.1,p.releaseMs??100)*rate));
     for(let i=0;i<output.length;i++){
       const x=input?.[i]??0;
       wet+=((p.enabled?1:0)-wet)*smooth;
-      if(wet<1e-7&&!p.enabled){wet=0;gr=0;hold=0;peak=0;power=0;for(const f of filters)f.z1=f.z2=0;output[i]=x;continue;}
+      if(wet<1e-7&&!p.enabled){wet=0;gr=0;hold=0;peak=0;power=0;detectorDb=null;for(const f of filters)f.z1=f.z2=0;output[i]=x;continue;}
       let y=x;
       if(kind==='eq'||kind==='hpf'){
         for(const f of filters){
@@ -67,7 +75,8 @@ export function createStage(kind,rate,initial){
       }else{
         peak=Math.max(Math.abs(x),peak*peakDecay);power+=detectorAlpha*(x*x-power);
         const detect=kind==='dynamics'&&p.detector==='rms'?Math.sqrt(power):peak;
-        const target=targetReduction(kind,p,20*Math.log10(Math.max(1e-8,detect)));
+        detectorDb=20*Math.log10(Math.max(1e-8,detect));
+        const target=targetReduction(kind,p,detectorDb);
         const opening=kind==='gate'&&p.mode!=='ducker'?target<gr:target>gr;
         if(opening){hold=Math.round(p.holdMs*rate/1000);}
         let desired=target;
@@ -85,5 +94,7 @@ export function createStage(kind,rate,initial){
       else{output[i]=0;for(const f of filters)f.z1=f.z2=0;gr=0;peak=0;power=0;}
     }
   }
-  return {configure,process,get reductionDb(){return gr*wet;}};
+  return {configure,process,get reductionDb(){return gr*wet;},
+    get detectorDb(){return detectorDb;},
+    get appliedGainDb(){return detectorDb===null?null:20*Math.log10(Math.max(1e-8,dynamicsGain(kind,p,gr,wet)));}};
 }

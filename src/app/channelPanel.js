@@ -8,6 +8,7 @@ import { CHANNELS } from '../core/registry/entities.js';
 import { findParameter } from '../core/registry/parameters.js';
 import { readBands } from '../audio/dsp/channelDSP.js';
 import { mountEqGraph } from './eqGraph.js';
+import { mountDynamicsGraph } from './dynamicsGraph.js';
 import { TAP_IDS } from '../audio/engine/testPath.js';
 
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
@@ -162,16 +163,30 @@ export function mountChannelPanel(store){
   add(gateControls,'Gate','gate.enabled');add(gateControls,'Mode','gate.mode');add(gateControls,'Threshold','gate.thresholdDb');
   add(gateControls,'Range','gate.rangeDb');add(gateControls,'Attack','gate.attackMs',{scale:'log'});
   // Hold can be zero; linear scale.
-  add(gateControls,'Hold','gate.holdMs');add(gateControls,'Release','gate.releaseMs',{scale:'log'});gate.append(gateControls);
+  add(gateControls,'Hold','gate.holdMs');add(gateControls,'Release','gate.releaseMs',{scale:'log'});
   const comp=pages.dynamics,compControls=el('div','process-grid');
   for(const [label,id,opts] of [
     ['Dynamics','dynamics.enabled'],['Mode','dynamics.mode'],['Threshold','dynamics.thresholdDb'],['Ratio','dynamics.ratio'],
     ['Attack','dynamics.attackMs',{scale:'log'}],['Hold','dynamics.holdMs'],['Release','dynamics.releaseMs',{scale:'log'}],
     ['Makeup','dynamics.makeupDb'],['Mix','dynamics.mix'],['Knee','dynamics.kneeDb'],['Detector','dynamics.detector',{optionNames:{peak:'Peak',rms:'RMS'}}],
     ['Envelope','dynamics.envelope'],['Position','dynamics.position']
-  ])add(compControls,label,id,opts);comp.append(compControls);
+  ])add(compControls,label,id,opts);
   function grBox(host,label){const box=el('div','process-gr'),txt=el('span','',label),meter=el('meter',''),read=el('output','', '—');meter.min=0;meter.max=60;meter.value=0;meter.setAttribute('aria-label',label);box.append(txt,meter,read);host.append(box);return {meter,read};}
-  const grGate=grBox(gate,'Gate reduction'),grComp=grBox(comp,'Dynamics reduction');
+  function transferPanel(host,kind,controls,label){
+    const layout=el('div','process-transfer-layout'),plot=el('div','process-transfer-plot');
+    const canvas=el('canvas','process-transfer-graph'),status=el('span','transfer-status'),caption=el('div','transfer-caption');
+    canvas.width=380;canvas.height=260;canvas.setAttribute('role','img');
+    canvas.setAttribute('aria-label',label+' — характеристика вход / выход, dBFS');
+    caption.append(el('span','transfer-reference','1:1 · статическая характеристика'),status);
+    plot.append(canvas,caption);
+    const side=el('div','process-transfer-controls');side.append(controls);
+    const meter=grBox(side,label+' reduction');meter.meter.max=80;
+    layout.append(plot,side);host.append(layout);
+    return {meter,graph:mountDynamicsGraph(canvas,status,kind,{store,visible:()=>current===kind})};
+  }
+  const gateTransfer=transferPanel(gate,'gate',gateControls,'Gate');
+  const compTransfer=transferPanel(comp,'dynamics',compControls,'Dynamics');
+  const grGate=gateTransfer.meter,grComp=compTransfer.meter;
   const eq=pages.eq,eqLayout=el('div','process-eq-layout'),graph=el('canvas','process-eq-graph');graph.width=900;graph.height=260;graph.setAttribute('role','img');graph.setAttribute('aria-label','Интерактивная АЧХ EQ и спектр RTA');
   const eqSide=el('div','process-eq-side'),eqButtons=el('div','process-band-buttons'),bandButtons=[];
   for(let i=0;i<6;i++){const btn=el('button','process-band',String(i+1));btn.type='button';btn.addEventListener('click',()=>{band=i;graphSelection=i;render(state());});eqButtons.append(btn);bandButtons.push(btn);}
@@ -206,12 +221,12 @@ export function mountChannelPanel(store){
     bandButtons.forEach((b,i)=>{b.hidden=i>=bandCount;b.setAttribute('aria-pressed',String(i===band));});
     for(const c of controls)c.draw(s);
     lcToggle.disabled=lcHz.disabled=ch.type!=='input';
-    eqGraph.draw();
+    eqGraph.draw();gateTransfer.graph.draw();compTransfer.graph.draw();
   }
   store.subscribe(render);render(state());
   return {wantsSpectrum:()=>eqGraph.wantsSpectrum(),renderMeters(telemetry){
     sends.renderMeters(telemetry);fx.renderMeters(telemetry);
-    eqGraph.update(telemetry);
+    eqGraph.update(telemetry);gateTransfer.graph.update(telemetry);compTransfer.graph.update(telemetry);
     const m=telemetry?.valid?telemetry.taps?.[TAP_IDS.input]:null;
     inputLevel.textContent=m?format(m.peakDbfs,'dBFS'):'—';inputBar.value=m?Math.max(-60,Math.min(0,m.peakDbfs)):-60;
     for(const [meter,kind] of [[grGate,'gate'],[grComp,'dynamics']]){
