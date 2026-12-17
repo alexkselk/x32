@@ -255,3 +255,7 @@ header p{font-size:12px}
 .fx-meter-side .fx-lr-assign[aria-pressed=true]{color:#e1fff2;border-color:#83c0a9;background:#28483d}
 .fx-meter-side .fx-lr-assign[aria-pressed=false]{color:#f1c38d;border-color:#805e3b;background:#332a21}
 @media(max-width:600px){.fx-meters{grid-template-columns:1fr}}
+
+.surface-volume{grid-template-columns:58px minmax(100px,165px) 57px}
+.monitor-limiter{font-size:11px;color:#a6c3b9;background:#15231f;border:1px solid #3c544b;border-radius:4px;padding:5px 7px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.monitor-limiter[data-active=true]{color:#ffe0a0;background:#3a2e19;border-color:#967344}

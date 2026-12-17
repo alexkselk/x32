@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>X32 Training Simulator — FX Rack</title>
-  <link rel="stylesheet" href="./src/app/styles.css?v=07.3">
+  <link rel="stylesheet" href="./src/app/styles.css?v=07.4">
 </head>
 <body>
   <main>
@@ -26,10 +26,11 @@
         </div>
         <span id="audio-state" class="audio-state" role="status">Не запущен</span>
         <label class="surface-listen">Слушать<select id="listen-target"></select></label>
-        <label class="surface-volume">Громкость
+        <label class="surface-volume" title="Уровень прослушивания браузера, не Main LR. 50% = 0 dB; 100% = +6 dB.">Monitor
           <input id="audio-volume" type="range" min="0" max="100" step="1" value="20">
-          <span id="audio-volume-value">20%</span>
+          <span id="audio-volume-value">−8.0 dB</span>
         </label>
+        <span class="monitor-limiter" id="audio-limiter" title="Ограничение только выхода браузера; не меняет Console State">LIMITER —</span>
       </div>
       <p class="surface-hint" id="demo-status" role="status">Демо-группа подаёт музыку на Local 1–16 без изменения микса. Для первого звука на пустом микшере: «Стартовый микс» → «Демо-группа».</p>
       <div class="surface-toolbar">
@@ -155,49 +156,50 @@
   <script type="importmap">
 {
   "imports": {
-    "./src/app/audioPanel.js": "./src/app/audioPanel.js?v=07.3",
-    "./src/app/demoMixer.js": "./src/app/demoMixer.js?v=07.3",
-    "./src/app/faderScale.js": "./src/app/faderScale.js?v=07.3",
-    "./src/app/faderSurface.js": "./src/app/faderSurface.js?v=07.3",
-    "./src/app/main.js": "./src/app/main.js?v=07.3",
-    "./src/app/routingPanel.js": "./src/app/routingPanel.js?v=07.3",
-    "./src/audio/dsp/levels.js": "./src/audio/dsp/levels.js?v=07.3",
-    "./src/audio/engine/audioEngine.js": "./src/audio/engine/audioEngine.js?v=07.3",
-    "./src/audio/engine/offlineCheck.js": "./src/audio/engine/offlineCheck.js?v=07.3",
-    "./src/audio/engine/processingOffline.js": "./src/audio/engine/processingOffline.js?v=07.3",
-    "./src/audio/engine/routingEngine.js": "./src/audio/engine/routingEngine.js?v=07.3",
-    "./src/audio/engine/routingGraph.js": "./src/audio/engine/routingGraph.js?v=07.3",
-    "./src/audio/engine/routingOffline.js": "./src/audio/engine/routingOffline.js?v=07.3",
-    "./src/audio/engine/routingPlan.js": "./src/audio/engine/routingPlan.js?v=07.3",
-    "./src/audio/engine/soundcheckOffline.js": "./src/audio/engine/soundcheckOffline.js?v=07.3",
-    "./src/audio/engine/testGraph.js": "./src/audio/engine/testGraph.js?v=07.3",
-    "./src/audio/engine/testPath.js": "./src/audio/engine/testPath.js?v=07.3",
-    "./src/audio/index.js": "./src/audio/index.js?v=07.3",
-    "./src/audio/sources/demoPreset.js": "./src/audio/sources/demoPreset.js?v=07.3",
-    "./src/audio/sources/virtualSources.js": "./src/audio/sources/virtualSources.js?v=07.3",
-    "./src/core/commands/commandRules.js": "./src/core/commands/commandRules.js?v=07.3",
-    "./src/core/commands/index.js": "./src/core/commands/index.js?v=07.3",
-    "./src/core/registry/entities.js": "./src/core/registry/entities.js?v=07.3",
-    "./src/core/registry/parameters.js": "./src/core/registry/parameters.js?v=07.3",
-    "./src/core/registry/profile.js": "./src/core/registry/profile.js?v=07.3",
-    "./src/core/routing/model.js": "./src/core/routing/model.js?v=07.3",
-    "./src/core/routing/preview.js": "./src/core/routing/preview.js?v=07.3",
-    "./src/core/selectors/bindings.js": "./src/core/selectors/bindings.js?v=07.3",
-    "./src/core/selectors/index.js": "./src/core/selectors/index.js?v=07.3",
-    "./src/core/selectors/surface.js": "./src/core/selectors/surface.js?v=07.3",
-    "./src/core/state/index.js": "./src/core/state/index.js?v=07.3",
-    "./src/core/state/initialState.js": "./src/core/state/initialState.js?v=07.3",
-    "./src/core/state/serialization.js": "./src/core/state/serialization.js?v=07.3",
-    "./src/core/state/store.js": "./src/core/state/store.js?v=07.3",
-    "./src/core/state/validateState.js": "./src/core/state/validateState.js?v=07.3",
-    "./src/app/fxPanel.js": "./src/app/fxPanel.js?v=07.3",
-    "./src/audio/dsp/fxDSP.js": "./src/audio/dsp/fxDSP.js?v=07.3",
-    "./src/app/sendsPanel.js": "./src/app/sendsPanel.js?v=07.3",
-    "./src/app/channelPanel.js": "./src/app/channelPanel.js?v=07.3",
-    "./src/audio/dsp/channelDSP.js": "./src/audio/dsp/channelDSP.js?v=07.3"
+    "./src/app/audioPanel.js": "./src/app/audioPanel.js?v=07.4",
+    "./src/app/demoMixer.js": "./src/app/demoMixer.js?v=07.4",
+    "./src/app/faderScale.js": "./src/app/faderScale.js?v=07.4",
+    "./src/app/faderSurface.js": "./src/app/faderSurface.js?v=07.4",
+    "./src/app/main.js": "./src/app/main.js?v=07.4",
+    "./src/app/routingPanel.js": "./src/app/routingPanel.js?v=07.4",
+    "./src/audio/dsp/levels.js": "./src/audio/dsp/levels.js?v=07.4",
+    "./src/audio/engine/audioEngine.js": "./src/audio/engine/audioEngine.js?v=07.4",
+    "./src/audio/engine/offlineCheck.js": "./src/audio/engine/offlineCheck.js?v=07.4",
+    "./src/audio/engine/processingOffline.js": "./src/audio/engine/processingOffline.js?v=07.4",
+    "./src/audio/engine/routingEngine.js": "./src/audio/engine/routingEngine.js?v=07.4",
+    "./src/audio/engine/routingGraph.js": "./src/audio/engine/routingGraph.js?v=07.4",
+    "./src/audio/engine/routingOffline.js": "./src/audio/engine/routingOffline.js?v=07.4",
+    "./src/audio/engine/routingPlan.js": "./src/audio/engine/routingPlan.js?v=07.4",
+    "./src/audio/engine/soundcheckOffline.js": "./src/audio/engine/soundcheckOffline.js?v=07.4",
+    "./src/audio/engine/testGraph.js": "./src/audio/engine/testGraph.js?v=07.4",
+    "./src/audio/engine/testPath.js": "./src/audio/engine/testPath.js?v=07.4",
+    "./src/audio/index.js": "./src/audio/index.js?v=07.4",
+    "./src/audio/sources/demoPreset.js": "./src/audio/sources/demoPreset.js?v=07.4",
+    "./src/audio/sources/virtualSources.js": "./src/audio/sources/virtualSources.js?v=07.4",
+    "./src/core/commands/commandRules.js": "./src/core/commands/commandRules.js?v=07.4",
+    "./src/core/commands/index.js": "./src/core/commands/index.js?v=07.4",
+    "./src/core/registry/entities.js": "./src/core/registry/entities.js?v=07.4",
+    "./src/core/registry/parameters.js": "./src/core/registry/parameters.js?v=07.4",
+    "./src/core/registry/profile.js": "./src/core/registry/profile.js?v=07.4",
+    "./src/core/routing/model.js": "./src/core/routing/model.js?v=07.4",
+    "./src/core/routing/preview.js": "./src/core/routing/preview.js?v=07.4",
+    "./src/core/selectors/bindings.js": "./src/core/selectors/bindings.js?v=07.4",
+    "./src/core/selectors/index.js": "./src/core/selectors/index.js?v=07.4",
+    "./src/core/selectors/surface.js": "./src/core/selectors/surface.js?v=07.4",
+    "./src/core/state/index.js": "./src/core/state/index.js?v=07.4",
+    "./src/core/state/initialState.js": "./src/core/state/initialState.js?v=07.4",
+    "./src/core/state/serialization.js": "./src/core/state/serialization.js?v=07.4",
+    "./src/core/state/store.js": "./src/core/state/store.js?v=07.4",
+    "./src/core/state/validateState.js": "./src/core/state/validateState.js?v=07.4",
+    "./src/app/fxPanel.js": "./src/app/fxPanel.js?v=07.4",
+    "./src/audio/dsp/monitorLimiter.js": "./src/audio/dsp/monitorLimiter.js?v=07.4",
+    "./src/audio/dsp/fxDSP.js": "./src/audio/dsp/fxDSP.js?v=07.4",
+    "./src/app/sendsPanel.js": "./src/app/sendsPanel.js?v=07.4",
+    "./src/app/channelPanel.js": "./src/app/channelPanel.js?v=07.4",
+    "./src/audio/dsp/channelDSP.js": "./src/audio/dsp/channelDSP.js?v=07.4"
   }
 }
   </script>
-  <script type="module" src="./src/app/main.js?v=07.3"></script>
+  <script type="module" src="./src/app/main.js?v=07.4"></script>
 </body>
 </html>

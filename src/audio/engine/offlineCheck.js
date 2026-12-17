@@ -9,7 +9,8 @@ function setup(state) {
   state.console.channels['main:LR'].parameters['channel.faderDb'] = 0;
   return state;
 }
-async function render(OfflineAudioContext, sampleRate, change, level=1) {
+const CALIBRATION_LEVEL=.2;
+async function render(OfflineAudioContext, sampleRate, change, level=CALIBRATION_LEVEL) {
   const context = new OfflineAudioContext(2, sampleRate / 5, sampleRate);
   const state = setup(createInitialState());
   change(state);
@@ -29,7 +30,7 @@ export async function runOfflineChecks(OfflineAudioContext=globalThis.OfflineAud
   if (typeof OfflineAudioContext !== 'function') return { available:false, results:[] };
   const results=[];
   for (const rate of [44100,48000]) {
-    const nominal=TEST_SIGNAL.peak*MAX_LISTEN_GAIN;
+    const nominal=TEST_SIGNAL.peak*MAX_LISTEN_GAIN*CALIBRATION_LEVEL;
     const cases=[
       { name:'unity', change:()=>{}, expected:nominal },
       { name:'fader -6 dB', change:s=>s.console.channels['in:01'].parameters['channel.faderDb']=-6, expected:nominal*10**(-6/20) },

@@ -1,3 +1,4 @@
+import { monitorLookaheadSamples } from '../dsp/monitorLimiter.js';
 import { createInitialState } from '../../core/state/initialState.js';
 import { assignment } from '../../core/routing/model.js';
 import { createRoutingGraph,prepareRoutingContext } from './routingGraph.js';
@@ -8,6 +9,7 @@ import { bandCoefficients,responseDb } from '../dsp/channelDSP.js';
 
 export async function runProcessingOfflineChecks(Ctx=globalThis.OfflineAudioContext??globalThis.webkitOfflineAudioContext){
   if(typeof Ctx!=='function')return {available:false,results:[]};
+  const calibration=.2;
   const items=[
     ['HA +6 dB',(_,s)=>s.console.headAmps['port:local-in:01'].parameters['headAmp.gainDb']=6,6],
     ['Trim -6 dB',p=>p['channel.trimDb']=-6,-6],
@@ -31,13 +33,13 @@ export async function runProcessingOfflineChecks(Ctx=globalThis.OfflineAudioCont
       p['channel.mainAssign']=true;p['channel.faderDb']=0;p['channel.pan']=-1;s.console.channels['main:LR'].parameters['channel.faderDb']=0;
       s.console.routing.outputAssignments['out:01']=assignment('in:01','mono','pre-fader');setup(p,s);
       await prepareRoutingContext(ctx);
-      graph=createRoutingGraph(ctx);graph.apply(compileRoutingPlan(s,{testPort:'port:local-in:01',listenTarget:mode==='main'?'main:LR':'port:xlr-out:01'}),1,{immediate:true});graph.start();
+      graph=createRoutingGraph(ctx);graph.apply(compileRoutingPlan(s,{testPort:'port:local-in:01',listenTarget:mode==='main'?'main:LR':'port:xlr-out:01'}),calibration,{immediate:true});graph.start();
       const pcm=await ctx.startRendering(),skip=Math.round(rate*.4),data=pcm.getChannelData(0).subarray(skip);
-      const m=measureSamples(data),db=20*Math.log10(m.rms/(TEST_SIGNAL.peak*MAX_LISTEN_GAIN/Math.sqrt(2)));
+      const m=measureSamples(data),db=20*Math.log10(m.rms/(TEST_SIGNAL.peak*MAX_LISTEN_GAIN*calibration/Math.sqrt(2)));
       const predicted=typeof expect==='function'?expect(rate):expect;
       let passed=Math.abs(db-predicted)<.35;
       if(mode==='negative'){
-        let corr=0;for(let i=0;i<data.length;i++)corr+=data[i]*Math.sin(2*Math.PI*1000*(skip+i)/rate);
+        let corr=0;for(let i=0;i<data.length;i++)corr+=data[i]*Math.sin(2*Math.PI*1000*(skip+i-monitorLookaheadSamples(rate))/rate);
         passed=passed&&corr<0;
       }
       results.push({id:rate+' '+name,passed,db,predicted,error:passed?undefined:'expected '+predicted.toFixed(2)+' dB, observed '+db.toFixed(2)+' dB'});

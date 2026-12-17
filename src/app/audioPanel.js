@@ -5,7 +5,7 @@ import { prepareDemoMix,undoDemoMix } from '../audio/sources/demoPreset.js';
 import { serializeState } from '../core/state/serialization.js';
 import { inputPorts } from '../core/routing/model.js';
 import { LISTEN_TARGETS } from '../audio/engine/routingPlan.js';
-import { createRoutingAudioEngine, isAudioSupported, runRoutingOfflineChecks, TAP_IDS, DEFAULT_LISTEN_LEVEL } from '../audio/index.js';
+import { createRoutingAudioEngine, isAudioSupported, runRoutingOfflineChecks, TAP_IDS, DEFAULT_LISTEN_LEVEL, MAX_LISTEN_GAIN } from '../audio/index.js';
 
 const meterKeys = ['input','channel','main','output'];
 const statusNames = { idle:'Не запущен', starting:'Запуск…', running:'Аудиограф запущен',
@@ -28,6 +28,10 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
     const telemetry = engine.readTelemetry();
     $('audio-state').textContent = statusNames[telemetry.status] ?? telemetry.status;
     $('audio-state').dataset.error = String(telemetry.status === 'fault');
+    const gr=telemetry.valid?telemetry.taps?.['monitor:limiter']?.gainReductionDb:null;
+    const limiter=$('audio-limiter');
+    limiter.textContent=Number.isFinite(gr)?'LIMITER '+(gr>.05?'−'+gr.toFixed(1):'0.0')+' dB':'LIMITER —';
+    limiter.dataset.active=String(Number.isFinite(gr)&&gr>.1);
     $('audio-start').disabled = offlineBusy || !audioSupported() || ['running','starting'].includes(telemetry.status);
     $('audio-offline-test').disabled = offlineBusy || ['starting','running','suspended'].includes(telemetry.status);
     $('audio-demo').disabled=offlineBusy||!audioSupported()||telemetry.status==='starting';
@@ -71,10 +75,14 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
     if (frame === null && typeof globalThis.requestAnimationFrame === 'function')
       frame = globalThis.requestAnimationFrame(animate);
   }
+  function showListen(value){
+    const percent=Math.round(value*100),gain=MAX_LISTEN_GAIN*value,db=gain===0?-Infinity:20*Math.log10(gain);
+    const label=(db===-Infinity?'−∞':(db>0?'+':'')+db.toFixed(1))+' dB';
+    $('audio-volume').value=String(percent);$('audio-volume-value').textContent=label;
+    $('audio-volume').setAttribute('aria-valuetext',percent+'% · '+label);
+  }
   function setListen(value){
-    const accepted=engine.setListeningLevel(value);
-    if(accepted){$('audio-volume').value=String(Math.round(value*100));$('audio-volume-value').textContent=Math.round(value*100)+'%';}
-    return accepted;
+    const accepted=engine.setListeningLevel(value);if(accepted)showListen(value);return accepted;
   }
   $('audio-demo').addEventListener('click',()=>{
     if(offlineBusy||!audioSupported()||engine.getStatus().status==='starting')return;
@@ -119,7 +127,7 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
     await starting;refresh();startPolling();
   });
   $('audio-stop').addEventListener('click',async()=>{const stopping=engine.stop();refresh();await stopping;refresh();});
-  $('audio-volume').value = String(DEFAULT_LISTEN_LEVEL*100);
+  showListen(DEFAULT_LISTEN_LEVEL);
   $('audio-volume').addEventListener('input',()=>{
     const level=Number($('audio-volume').value)/100;
     setListen(level);

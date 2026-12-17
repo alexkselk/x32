@@ -1,10 +1,11 @@
+import { MONITOR_MAX_GAIN, MONITOR_CEILING } from '../dsp/monitorLimiter.js';
 import { resolveChannelSource } from '../../core/routing/model.js';
 import { dbToGain } from '../dsp/levels.js';
 import { selectEffectiveMute } from '../../core/selectors/bindings.js';
 
 export const TEST_SIGNAL = Object.freeze({ frequencyHz: 1000, peak: 0.125, waveform: 'sine' });
-export const MAX_LISTEN_GAIN = 0.05;
-export const OUTPUT_PEAK_CEILING = 0.1;
+export const MAX_LISTEN_GAIN = MONITOR_MAX_GAIN;
+export const OUTPUT_PEAK_CEILING = MONITOR_CEILING;
 export const DEFAULT_LISTEN_LEVEL = 0.2;
 export const TAP_IDS = Object.freeze({
   input: 'lab:in:01:pre-fader',

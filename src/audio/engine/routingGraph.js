@@ -1,16 +1,17 @@
 import { createModeBuffers } from '../sources/virtualSources.js';
 import { measureSamples } from '../dsp/levels.js';
-import { MAX_LISTEN_GAIN, OUTPUT_PEAK_CEILING, TEST_SIGNAL, TAP_IDS, isListenLevel } from './testPath.js';
+import { MAX_LISTEN_GAIN, TEST_SIGNAL, TAP_IDS, isListenLevel } from './testPath.js';
 import { METER_WINDOW, SMOOTH_SECONDS } from './testGraph.js';
 
-export const MAX_DEMO_LISTEN_GAIN=.20; // same final sample ceiling; louder monitor for musical stems
-const shape=Float32Array.from({length:4097},(_,i)=>Math.max(-OUTPUT_PEAK_CEILING,Math.min(OUTPUT_PEAK_CEILING,2*i/4096-1)));
+import { monitorGuardCurve, monitorLookaheadSamples } from '../dsp/monitorLimiter.js';
+export const MAX_DEMO_LISTEN_GAIN=MAX_LISTEN_GAIN; // same monitor gain for all sources
+const shape=monitorGuardCurve();
 // The worklet must be registered before any graph is materialized. Node tests use
 // bypassed stages only, with the explicit contract-stub fallback.
 const prepared=new WeakSet();
 export async function prepareRoutingContext(context){
   if(!context.audioWorklet||typeof globalThis.AudioWorkletNode!=='function')throw new Error('Для обработки каналов нужен AudioWorklet (HTTPS и современный браузер).');
-  if(!prepared.has(context)){await context.audioWorklet.addModule(new URL('../dsp/channelWorklet.js?v=07',import.meta.url));prepared.add(context);}
+  if(!prepared.has(context)){await context.audioWorklet.addModule(new URL('../dsp/channelWorklet.js?v=07.4',import.meta.url));prepared.add(context);}
 }
 const topology=plan=>JSON.stringify([plan.nodes,plan.edges.map(e=>[e.from,e.to]),plan.meters,plan.output,plan.sourceMode,plan.sourcePorts,Object.entries(plan.effects??{}).map(([id,e])=>[id,e.kind])]);
 export function createRoutingGraph(context){
@@ -24,9 +25,9 @@ export function createRoutingGraph(context){
     for(const stage of stages.values()){if(stage.node.port){stage.node.port.postMessage({dispose:true});stage.node.port.close();}}stages.clear();
     nodes=[];sources=[];edgeGains=[];volumeGains=[];values=[];meters={};key=null;
   };
-  function meter(id,from){
+  function meter(id,from,outputIndex=0){
     const n=make(()=>context.createAnalyser());n.fftSize=METER_WINDOW;n.channelCount=1;n.channelCountMode='explicit';
-    from.connect(n);meters[id]={node:n,samples:new Float32Array(METER_WINDOW)};
+    from.connect(n,outputIndex);meters[id]={node:n,samples:new Float32Array(METER_WINDOW)};
     return n;
   }
   function rebuild(plan){
@@ -67,14 +68,31 @@ export function createRoutingGraph(context){
     }
     for(const [id,from] of Object.entries(plan.meters))meter(id,map.get(from));
     const merger=make(()=>context.createChannelMerger(2));
-    plan.output.forEach((id,i)=>{
-      const v=gain(0),limit=make(()=>context.createWaveShaper());limit.curve=shape;limit.oversample='none';
-      map.get(id).connect(v);v.connect(limit);
-      const output=i===0?meter(TAP_IDS.output,limit):limit;
-      output.connect(merger,0,i);volumeGains.push(v);
-    });
+    if(prepared.has(context)){
+      const limiter=make(()=>new AudioWorkletNode(context,'x32-monitor-limiter',{
+        numberOfInputs:2,numberOfOutputs:2,outputChannelCount:[1,1],channelCount:1,channelCountMode:'explicit'
+      }));
+      const stage={node:limiter,kind:'monitorLimiter',config:'',reduction:null,error:false};
+      stages.set('monitor:limiter',stage);
+      limiter.onprocessorerror=()=>{stage.error=true;};
+      limiter.port.onmessage=e=>{if(Number.isFinite(e.data?.gainReductionDb))stage.reduction=e.data.gainReductionDb;};
+      plan.output.forEach((id,i)=>{
+        const v=gain(0);map.get(id).connect(v);v.connect(limiter,0,i);volumeGains.push(v);
+        if(i===0)meter(TAP_IDS.output,limiter,0).connect(merger,0,0);
+        else limiter.connect(merger,1,1);
+      });
+    }else{
+      if(context.audioWorklet)throw new Error('AudioWorklet not prepared');
+      // Bypass-only Node graph contract stubs; no browser playback uses this branch.
+      plan.output.forEach((id,i)=>{
+        const v=gain(0),limit=make(()=>context.createWaveShaper());limit.curve=shape;limit.oversample='none';
+        map.get(id).connect(v);v.connect(limit);
+        const output=i===0?meter(TAP_IDS.output,limit):limit;
+        output.connect(merger,0,i);volumeGains.push(v);
+      });
+    }
     merger.connect(context.destination);
-    delay=Math.max(0,...plan.nodes.map(n=>n.delay)); // current graph has at most one programmed output delay in any path
+    delay=Math.max(0,...plan.nodes.map(n=>n.delay))+(prepared.has(context)?monitorLookaheadSamples(context.sampleRate)/context.sampleRate:0);
     if(active)startSources();
   }
   function startSources(){
@@ -91,7 +109,7 @@ export function createRoutingGraph(context){
     const nextKey=topology(plan),changedTopology=key!==nextKey;
     try{
       if(changedTopology){rebuild(plan);key=nextKey;}
-      const next=[...plan.edges.map(e=>e.gain),...volumeGains.map(()=>(plan.sourceMode==='demo'?MAX_DEMO_LISTEN_GAIN:MAX_LISTEN_GAIN)*level)];
+      const next=[...plan.edges.map(e=>e.gain),...volumeGains.map(()=>MAX_LISTEN_GAIN*level)];
       if(next.some(v=>!Number.isFinite(v)||v<0||v>10**.5))throw new Error('Unsafe gain');
       let changed=changedTopology;const now=context.currentTime;
       selectedChannel=plan.selectedChannel;
@@ -136,6 +154,8 @@ export function createRoutingGraph(context){
         const stage=stages.get(selectedChannel+'/mono/'+kind);
         if(stage?.reduction!==null&&stage?.reduction!==undefined)out['processing:'+kind]={gainReductionDb:stage.reduction};
       }
+      const limiter=stages.get('monitor:limiter');
+      if(limiter?.reduction!=null)out['monitor:limiter']={gainReductionDb:limiter.reduction};
       return out;
     },
     dispose(){if(!disposed){disposed=true;clear();buffers.clear();}},

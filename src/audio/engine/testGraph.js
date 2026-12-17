@@ -1,20 +1,12 @@
+import { monitorGuardCurve } from '../dsp/monitorLimiter.js';
 import { measureSamples } from '../dsp/levels.js';
-import { TEST_SIGNAL, TAP_IDS, MAX_LISTEN_GAIN, OUTPUT_PEAK_CEILING, isListenLevel } from './testPath.js';
+import { TEST_SIGNAL, TAP_IDS, MAX_LISTEN_GAIN, isListenLevel } from './testPath.js';
 
 export const METER_WINDOW = 2048;
 export const SMOOTH_SECONDS = 0.015;
 const renderQuantumAllowance = 256;
 const parameters = ['sourceGate','channelFader','channelMute','mainAssign','mainFader','mainMute'];
 
-// A final sample ceiling, not the simulated console dynamics or an SPL guarantee.
-function ceilingCurve() {
-  const curve = new Float32Array(4097);
-  for (let i = 0; i < curve.length; i++) {
-    const x = 2 * i / (curve.length - 1) - 1;
-    curve[i] = Math.max(-OUTPUT_PEAK_CEILING, Math.min(OUTPUT_PEAK_CEILING, x));
-  }
-  return curve;
-}
 function setTarget(param, value, now, immediate) {
   if (immediate) {
     param.cancelScheduledValues(now);
@@ -64,7 +56,7 @@ export function createTestGraph(context) {
     const listenGain = gain();
     gains.set('listenGain', listenGain);
     const ceiling = make(() => context.createWaveShaper());
-    ceiling.curve = ceilingCurve();
+    ceiling.curve = monitorGuardCurve();
     ceiling.oversample = 'none';
     const outputTap = meter(TAP_IDS.output);
     const path = [oscillator, inputAmplitude, gains.get('sourceGate'), inputTap,

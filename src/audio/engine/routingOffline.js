@@ -13,7 +13,7 @@ const bus=(s,id='in:01',tap='pre-fader')=>{send(s,id,'bus:01',tap);set(s,'bus:01
 const out=(s,src,tap='post-fader',delayMs=0,delayEnabled=false)=>{s.console.routing.outputAssignments['out:01']=assignment(src,'mono',tap,delayMs,delayEnabled);};
 export async function runRoutingOfflineChecks(Ctx=globalThis.OfflineAudioContext??globalThis.webkitOfflineAudioContext){
   if(typeof Ctx!=='function')return {available:false,results:[]};
-  const base=TEST_SIGNAL.peak*MAX_LISTEN_GAIN,center=base/Math.sqrt(2);
+  const calibration=.5,base=TEST_SIGNAL.peak*MAX_LISTEN_GAIN*calibration,center=base/Math.sqrt(2);
   const xlr='port:xlr-out:01';
   const cases=[
     {name:'Main LR center',setup:s=>main(s),expected:[center,center]},
@@ -46,7 +46,7 @@ export async function runRoutingOfflineChecks(Ctx=globalThis.OfflineAudioContext
     const id=rate+' '+item.name;
     try{
       const ctx=new Ctx(2,Math.round(rate*.2),rate),state=createInitialState();item.setup(state);
-      await prepareRoutingContext(ctx);graph=createRoutingGraph(ctx);graph.apply(compileRoutingPlan(state,{testPort:item.testPort??'port:local-in:01',listenTarget:item.listenTarget??'main:LR'}),1,{immediate:true});graph.start();
+      await prepareRoutingContext(ctx);graph=createRoutingGraph(ctx);graph.apply(compileRoutingPlan(state,{testPort:item.testPort??'port:local-in:01',listenTarget:item.listenTarget??'main:LR'}),calibration,{immediate:true});graph.start();
       const buffer=await ctx.startRendering();
       const match=(m,peak)=>m&&(peak===0?m.peak<1e-5:Math.abs(20*Math.log10(m.rms/(peak/Math.sqrt(2))))<.15);
       const readings=[0,1].map(i=>measureSamples(buffer.getChannelData(i).subarray(Math.round(rate*.1))));
