@@ -1,7 +1,7 @@
 import { CHANNELS } from '../core/registry/entities.js';
 import { runProcessingOfflineChecks } from '../audio/engine/processingOffline.js';
 import { runSoundcheckOfflineChecks } from '../audio/engine/soundcheckOffline.js';
-import { createDemoState } from '../audio/sources/demoPreset.js';
+import { prepareDemoMix,undoDemoMix } from '../audio/sources/demoPreset.js';
 import { serializeState } from '../core/state/serialization.js';
 import { inputPorts } from '../core/routing/model.js';
 import { LISTEN_TARGETS } from '../audio/engine/routingPlan.js';
@@ -12,9 +12,8 @@ const statusNames = { idle:'Не запущен', starting:'Запуск…', ru
   suspended:'Приостановлен', stopped:'Остановлен', fault:'Ошибка аудио' };
 const formatDb = value => value === -Infinity ? '−∞' : value.toFixed(1);
 
-export function mountAudioPanel(store,surface,processing) {
+export function mountAudioPanel(store,surface,processing,{engine=createRoutingAudioEngine({store}),audioSupported=isAudioSupported}={}) {
   const $ = id => document.getElementById(id);
-  const engine = createRoutingAudioEngine({store});
   for(const [id,items,initial] of [['test-port',inputPorts,'port:local-in:01'],['listen-target',LISTEN_TARGETS,'main:LR']]){
     for(const value of items){const option=document.createElement('option');option.value=value;option.textContent=id==='listen-target'?(CHANNELS.find(c=>c.id===value)?.label??value.replace('port:','')):value;$(id).append(option);}
     $(id).value=initial;
@@ -24,15 +23,16 @@ export function mountAudioPanel(store,surface,processing) {
   for(const [value,name] of sourceModes){const o=document.createElement('option');o.value=value;o.textContent=name;$('source-mode').append(o);}
   $('source-mode').value='sine';
   $('source-mode').addEventListener('change',()=>{engine.configure({sourceMode:$('source-mode').value});refresh();});
-  let frame = null, lastRead = 0, offlineBusy = false, previousScene=null, listenTouched=false;
+  let frame = null, lastRead = 0, offlineBusy = false, starterChanges=null;
   const refresh = () => {
     const telemetry = engine.readTelemetry();
     $('audio-state').textContent = statusNames[telemetry.status] ?? telemetry.status;
     $('audio-state').dataset.error = String(telemetry.status === 'fault');
-    $('audio-start').disabled = offlineBusy || !isAudioSupported() || ['running','starting'].includes(telemetry.status);
+    $('audio-start').disabled = offlineBusy || !audioSupported() || ['running','starting'].includes(telemetry.status);
     $('audio-offline-test').disabled = offlineBusy || ['starting','running','suspended'].includes(telemetry.status);
-    $('audio-demo').disabled=offlineBusy||!isAudioSupported()||telemetry.status==='starting';
-    $('audio-restore').disabled=!previousScene||offlineBusy||telemetry.status==='starting';
+    $('audio-demo').disabled=offlineBusy||!audioSupported()||telemetry.status==='starting';
+    $('audio-demo-mix').disabled=offlineBusy||telemetry.status==='starting';
+    $('audio-restore').disabled=!starterChanges||offlineBusy||telemetry.status==='starting';
     $('test-port').disabled=engine.getRoutingOptions().sourceMode==='demo';
     surface?.setDemoMode(engine.getRoutingOptions().sourceMode==='demo');
     surface?.renderMeters(telemetry);
@@ -77,24 +77,33 @@ export function mountAudioPanel(store,surface,processing) {
     return accepted;
   }
   $('audio-demo').addEventListener('click',()=>{
-    if(offlineBusy||!isAudioSupported())return;
-    if(!previousScene)previousScene={json:serializeState(store.getState()),options:engine.getRoutingOptions(),level:engine.getStatus().listeningLevel};
-    void engine.stop(); // detaches immediately; no prior signal can leak into the demo
-    const result=store.dispatch({type:'project.restore',actor:'user',json:serializeState(createDemoState()),expectedRevision:store.getState().revision});
-    if(!result.ok){$('demo-status').textContent='Не удалось загрузить демо-сцену: '+result.error.code;refresh();return;}
-    engine.configure({sourceMode:'demo',listenTarget:'main:LR',testPort:'port:local-in:01'});
-    $('source-mode').value='demo';$('listen-target').value='main:LR';$('test-port').value='port:local-in:01';
-    if(!listenTouched)setListen(.7);
-    $('demo-status').textContent='Демо-сцена загружена: музыкальный луп на 16 независимых входах. Предыдущий микс можно вернуть.';
+    if(offlineBusy||!audioSupported()||engine.getStatus().status==='starting')return;
+    // Source/transport only. Never dispatch a console command here.
+    if(!engine.configure({sourceMode:'demo'})){
+      $('demo-status').textContent='Не удалось переключить источник. Проверьте состояние аудио.';refresh();return;
+    }
+    $('source-mode').value='demo';
+    $('demo-status').textContent='Демо на Local 1–16. Микс не изменён. Если фейдеры закрыты, поднимите их вручную или нажмите «Стартовый микс».';
     const starting=engine.start();refresh();startPolling();void starting.then(()=>{refresh();startPolling();});
   });
+  $('audio-demo-mix').addEventListener('click',()=>{
+    if(offlineBusy||engine.getStatus().status==='starting')return;
+    const current=store.getState(),{state,changes}=prepareDemoMix(current);
+    if(!changes.length){$('demo-status').textContent='Стартовые уровни уже установлены.';return;}
+    const result=store.dispatch({type:'project.restore',actor:'user',json:serializeState(state),expectedRevision:current.revision});
+    if(!result.ok){$('demo-status').textContent='Не удалось подготовить микс: '+result.error.code;refresh();return;}
+    starterChanges=changes;
+    $('demo-status').textContent='Установлены уровни, Pan, Mute и LR Assign CH1–16 и мастер Main LR. Routing, EQ, Gate, Compressor, FX и посылы сохранены.';
+    refresh();
+  });
   $('audio-restore').addEventListener('click',()=>{
-    if(!previousScene)return;
-    void engine.stop();const old=previousScene;
-    const result=store.dispatch({type:'project.restore',actor:'user',json:old.json,expectedRevision:store.getState().revision});
-    if(!result.ok){$('demo-status').textContent='Не удалось восстановить сцену: '+result.error.code;refresh();return;}
-    previousScene=null;engine.configure(old.options);$('source-mode').value=old.options.sourceMode;$('test-port').value=old.options.testPort;$('listen-target').value=old.options.listenTarget;setListen(old.level);
-    $('demo-status').textContent='Предыдущая сцена восстановлена. Звук остановлен.';refresh();
+    if(!starterChanges||offlineBusy||engine.getStatus().status==='starting')return;
+    const current=store.getState(),state=undoDemoMix(current,starterChanges);
+    const result=store.dispatch({type:'project.restore',actor:'user',json:serializeState(state),expectedRevision:current.revision});
+    if(!result.ok){$('demo-status').textContent='Не удалось отменить стартовый микс: '+result.error.code;refresh();return;}
+    starterChanges=null;
+    $('demo-status').textContent='Отменены только настройки стартового микса, не изменённые после его загрузки.';
+    refresh();
   });
   $('audio-prepare').addEventListener('click',()=>{
     // Explicit, visible setup action. No auto-modification on audio start.
@@ -112,7 +121,7 @@ export function mountAudioPanel(store,surface,processing) {
   $('audio-stop').addEventListener('click',async()=>{const stopping=engine.stop();refresh();await stopping;refresh();});
   $('audio-volume').value = String(DEFAULT_LISTEN_LEVEL*100);
   $('audio-volume').addEventListener('input',()=>{
-    listenTouched=true;const level=Number($('audio-volume').value)/100;
+    const level=Number($('audio-volume').value)/100;
     setListen(level);
     refresh();
   });

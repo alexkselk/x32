@@ -101,3 +101,57 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
 
   } finally { if(old===undefined)delete globalThis.document;else globalThis.document=old; }
 });
+
+test('APP-002: demo transport never mutates the mixer; starter and undo are explicit',async()=>{
+  const {createConsoleStore,createInitialState}=await import('../../src/core/state/index.js');
+  const {mountAudioPanel}=await import('../../src/app/audioPanel.js');
+  const s=createInitialState();
+  s.console.channels['in:01'].parameters['channel.faderDb']=-23;
+  s.console.channels['in:01'].parameters['eq.1.gainDb']=5;
+  s.console.fx['fx:01'].parameters['fx.algorithm']='hall';
+  s.console.fx['fx:01'].parameters['fx.decaySec']=4.5;
+  s.console.routing.fxInputRoutes['fx:01']={L:'bus:11',R:'bus:12'};
+  s.console.sends['send:in:01>bus:11'].parameters['send.levelDb']=-12;
+  s.session.selectedChannelId='in:09';
+  s.session.banks.left='aux-usb-fx';
+  const store=createConsoleStore({initialState:s}),before=store.getState(),map=new Map();
+  const document={
+    getElementById(id){if(!map.has(id))map.set(id,new Element(['source-mode','test-port','listen-target'].includes(id)?'select':'div'));return map.get(id);},
+    createElement(tag){return new Element(tag);}
+  };
+  let options={sourceMode:'sine',listenTarget:'main:LR',testPort:'port:local-in:01'},status='idle',volume=.2,starts=0,stops=0;
+  const engine={
+    configure(patch){options={...options,...patch};return true;},getRoutingOptions(){return {...options};},
+    getStatus(){return {status,listeningLevel:volume};},readTelemetry(){return {status,valid:false};},
+    start(){starts++;status='running';return Promise.resolve();},stop(){stops++;status='stopped';return Promise.resolve();},
+    setListeningLevel(v){volume=v;return true;}
+  };
+  const old=globalThis.document;globalThis.document=document;
+  try{
+    mountAudioPanel(store,null,null,{engine,audioSupported:()=>true});
+    map.get('listen-target').value='matrix:02';await map.get('listen-target').emit('change');
+    map.get('audio-volume').value='37';await map.get('audio-volume').emit('input');
+    await map.get('audio-demo').emit('click');await map.get('audio-demo').emit('click');
+    assert.strictEqual(store.getState(),before);
+    assert.equal(store.getEvents().length,0);
+    assert.equal(starts,2);assert.equal(stops,0);
+    assert.equal(options.sourceMode,'demo');assert.equal(options.listenTarget,'matrix:02');assert.equal(volume,.37);
+    await map.get('audio-stop').emit('click');await map.get('audio-demo').emit('click');
+    assert.strictEqual(store.getState(),before);
+    await map.get('audio-demo-mix').emit('click');
+    const prepared=store.getState();
+    assert.notEqual(prepared.console.channels['in:01'].parameters['channel.faderDb'],-23);
+    assert.deepEqual(prepared.console.fx,before.console.fx);
+    assert.deepEqual(prepared.console.routing,before.console.routing);
+    assert.deepEqual(prepared.console.sends,before.console.sends);
+    assert.deepEqual(prepared.session,before.session);
+    assert.equal(prepared.console.channels['in:01'].parameters['eq.1.gainDb'],5);
+    store.dispatch({type:'parameter.set',actor:'user',targetId:'in:01',parameterId:'channel.faderDb',value:-7});
+    store.dispatch({type:'parameter.set',actor:'user',targetId:'fx:01',parameterId:'fx.decaySec',value:3});
+    await map.get('audio-restore').emit('click');
+    assert.equal(store.getState().console.channels['in:01'].parameters['channel.faderDb'],-7);
+    assert.equal(store.getState().console.channels['in:02'].parameters['channel.faderDb'],before.console.channels['in:02'].parameters['channel.faderDb']);
+    assert.equal(store.getState().console.fx['fx:01'].parameters['fx.decaySec'],3);
+    assert.equal(stops,1);assert.equal(options.listenTarget,'matrix:02');assert.equal(volume,.37);
+  }finally{if(old===undefined)delete globalThis.document;else globalThis.document=old;}
+});
