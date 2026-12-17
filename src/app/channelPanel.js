@@ -3,6 +3,8 @@ import { mountSendsPanel } from './sendsPanel.js';
 import { dbToPosition,positionToDb,FADER_MAX,displayDb } from './faderScale.js';
 import { selectParameter } from '../core/selectors/bindings.js';
 import { resolveChannelSource, configuredSendMode } from '../core/routing/model.js';
+import { stereoPair, stereoSide, linkedPair } from '../core/routing/stereo.js';
+import { CHANNELS } from '../core/registry/entities.js';
 import { findParameter } from '../core/registry/parameters.js';
 import { bandCoefficients,responseDb,readBands } from '../audio/dsp/channelDSP.js';
 import { TAP_IDS } from '../audio/engine/testPath.js';
@@ -101,6 +103,19 @@ export function mountChannelPanel(store){
   });
   const titleRow=el('div','destination-header');titleRow.append(destinationTitle,destinationStatus);
   destinationBox.append(titleRow,destinationModes,destinationHint,destinationMessage);pre.append(destinationBox);
+  const linkRows=[];
+  function linkControl(host){
+    const row=el('div','stereo-link-row'),button=el('button','process-toggle','LINK'),detail=el('span','link-detail'),message=el('span','link-result');
+    button.type='button';button.setAttribute('aria-label','Stereo Link');message.setAttribute('role','status');
+    row.append(button,detail,message);host.append(row);
+    button.addEventListener('click',()=>{
+      const s=state(),ch=channel(s);
+      const result=store.dispatch({type:'parameter.set',actor:'user',targetId:ch.id,parameterId:'channel.stereoLinked',value:!ch.parameters['channel.stereoLinked'],expectedRevision:s.revision});
+      message.textContent=result.ok?'':result.error.message;
+    });
+    linkRows.push({row,button,detail,message,last:null});
+  }
+  linkControl(pages.home);linkControl(pre);
   function configSummary(s,ch){
     const incoming=Object.values(s.console.sends).filter(send=>send.destinationId===ch.id);
     const counts=new Map();
@@ -110,6 +125,16 @@ export function mountChannelPanel(store){
   }
   function drawHome(s,ch,src){
     const p=ch.parameters,output=['bus','matrix'].includes(ch.type),config=output?configSummary(s,ch):null;
+    const pair=stereoPair(ch.id),active=!!linkedPair(s,ch.id);
+    for(const l of linkRows){
+      l.row.hidden=!pair;
+      if(pair){
+        const name=x=>CHANNELS.find(c=>c.id===x)?.label??x;
+        l.button.disabled=false;l.button.setAttribute('aria-pressed',String(active));l.button.textContent='LINK '+(active?'ON':'OFF');
+        l.detail.textContent=name(pair[0])+' / '+name(pair[1])+(active?' · Stereo '+stereoSide(ch.id):' · настройки выбранного → сосед');
+        if(l.last!==ch.id){l.message.textContent='';l.last=ch.id;}
+      }else l.button.disabled=true;
+    }
     homeCards.preamp.detail.textContent=config?config.text:src?src.sourceId.replace('port:',''):'Настройки канала';
     homeCards.gate.detail.textContent=ch.type==='input'?(p['gate.enabled']?'ON':'OFF'):'Недоступно';
     homeCards.dynamics.detail.textContent=ch.type==='input'?(p['dynamics.enabled']?'ON':'OFF'):'Недоступно';
@@ -120,7 +145,7 @@ export function mountChannelPanel(store){
     homeCards.main.detail.textContent=displayDb(p['channel.faderDb'])+' dB'+(p['channel.muted']?' · MUTE':'')+(p['channel.mainAssign']?' · LR':'');
     destinationBox.hidden=!output;
     if(output){
-      destinationTitle.textContent=ch.type==='bus'?'Bus Send Configuration':'Matrix Feed Configuration';
+      destinationTitle.textContent=(ch.type==='bus'?'Bus Send Configuration':'Matrix Feed Configuration')+(active?' · Stereo pair':'');
       destinationStatus.textContent=config.text;
       for(const {value,button} of modeButtons){button.hidden=ch.type==='matrix'&&!['pre-fader','post-fader'].includes(value);button.setAttribute('aria-pressed',String(config.mode===value));}
       destinationHint.textContent=ch.type==='bus'?'Меняет tap всех входящих посылов. Отдельные tap регулируются в SENDS. Subgroup: активные посылы становятся назначениями unity; SUB включает/выключает канал. При выходе возвращаются сохранённые уровни.':'Меняет точку отбора всех входящих посылов Bus/Main. Уровни остаются независимыми.';
@@ -171,7 +196,7 @@ export function mountChannelPanel(store){
   function render(s){
     const ch=channel(s),p=ch.parameters,src=resolveChannelSource(s,ch.id);
     if(selected!==ch.id){selected=ch.id;inputLevel.textContent='—';inputBar.value=-60;for(const m of [grGate,grComp]){m.meter.value=0;m.read.textContent='—';}}
-    title.textContent=ch.label+(src?' · '+src.sourceId.replace('port:',''):'');
+    title.textContent=ch.label+(linkedPair(s,ch.id)?' · '+stereoSide(ch.id)+' LINK':'')+(src?' · '+src.sourceId.replace('port:',''):'');
     source.textContent=ch.type==='input'?(bind(s,'headAmp.gainDb',true)?'Gain — физический виртуальный вход. Trim — только выбранный канал. 48V не подаёт реальное питание.':'Цифровой источник: доступен Trim, физический HA недоступен.'):'Предусилитель, Gate и Compressor доступны входным CH 1–32.';
     drawHome(s,ch,src);
     preControls.hidden=ch.type!=='input';source.hidden=['bus','matrix'].includes(ch.type);

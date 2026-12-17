@@ -13,7 +13,7 @@ const close=(a,b,tol=.35)=>assert.ok(Math.abs(a-b)<tol,`${a} vs ${b}`);
 test('CP-001 schema 3 migrates schema 2 to bypass defaults, preserves gain and rejects missing current fields',()=>{
   const s=createInitialState();s.schemaVersion=2;s.console.channels['in:01'].parameters['channel.trimDb']=5;
   for(const ch of Object.values(s.console.channels))for(const k of Object.keys(ch.parameters))if(/^(eq\.|gate\.|dynamics\.|channel\.hpf)/.test(k))delete ch.parameters[k];
-  const migrated=deserializeState(JSON.stringify(s));assert.equal(migrated.schemaVersion,5);
+  const migrated=deserializeState(JSON.stringify(s));assert.equal(migrated.schemaVersion,6);
   assert.equal(migrated.console.channels['in:01'].parameters['channel.trimDb'],5);
   assert.equal(migrated.console.channels['in:01'].parameters['eq.enabled'],false);
   delete migrated.console.channels['in:01'].parameters['eq.enabled'];assert.equal(validateState(migrated).ok,false);

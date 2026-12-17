@@ -25,6 +25,7 @@ const bandParams=Array.from({length:6},(_,i)=>{
 }).flat();
 const level = { range: [-90, 10], unit: 'dB', scale: 'fader', allowsNegativeInfinity: true };
 export const PARAMETERS = Object.freeze([
+  bool('channel.stereoLinked',['input','aux','fxReturn','bus','matrix']),
   define('channel.faderDb', channelTypes, 'number', NEG_INF, { ...level, requirementKeys: ['03:FDR-005', '08:MAIN-005'] }),
   define('channel.muted', channelTypes, 'boolean', false, { requirementKeys: ['03:CHS-001'] }),
   define('channel.mainAssign', ['input', 'aux', 'fxReturn', 'bus'], 'boolean', false, { requirementKeys: ['08:MAIN-001'] }),
@@ -64,9 +65,11 @@ export const PARAMETERS = Object.freeze([
   define('dca.muted', ['dca'], 'boolean', false, { requirementKeys: ['11:DCAM-001'] }),
   define('muteGroup.active', ['muteGroup'], 'boolean', false, { requirementKeys: ['11:MGR-001'] }),
   define('send.levelDb', ['send','matrixSend'], 'number', NEG_INF, { ...level, requirementKeys: ['03:SOF-006', '08:SND-007'] }),
+  num('send.pan',['send','matrixSend'],0,-1,1,'',.01),
   define('send.muted', ['send','matrixSend'], 'boolean', false, { requirementKeys: ['08:SND-005'] }),
   bool('send.subgroupAssigned',['send']),
   enumeration('fx.algorithm',['fx'],'off',['off','hall','stereo-delay']),
+  bool('fx.lrLinked',['fx']),
   bool('fx.muteL',['fx']),
   bool('fx.muteR',['fx']),
   num('fx.preDelayMs',['fx'],20,0,200,'ms'),

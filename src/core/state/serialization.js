@@ -29,6 +29,7 @@ export function deserializeState(json) {
   if(value?.schemaVersion===2) value=migrateV2(value);
   if(value?.schemaVersion===3) value=migrateV3(value);
   if(value?.schemaVersion===4) value=migrateV4(value);
+  if(value?.schemaVersion===5) value=migrateV5(value);
   return requireValid(value);
 }
 
@@ -91,4 +92,18 @@ function migrateV4(value){
     if(typeof routes?.[id]==='string')routes[id]={L:routes[id],R:routes[id]};
   }
   return {...value,schemaVersion:5};
+}
+
+function migrateV5(value){
+  // Add-only migration; preserve every existing independent channel and FX side.
+  for(const collection of ['channels','sends','fx']){
+    for(const entity of Object.values(value.console?.[collection]??{})){
+      if(!entity?.parameters||Object.getPrototypeOf(entity.parameters)!==Object.prototype)continue;
+      for(const id of ['channel.stereoLinked','send.pan','fx.lrLinked']){
+        const def=parametersFor(entity.type).find(p=>p.parameterId===id);
+        if(def&&!Object.hasOwn(entity.parameters,id))entity.parameters[id]=def.defaultValue;
+      }
+    }
+  }
+  return {...value,schemaVersion:6};
 }

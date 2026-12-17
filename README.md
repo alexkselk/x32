@@ -98,5 +98,6 @@ Console State неизменяем извне, audio подписан на ко�
 - [Этап 07 — FX Rack](docs/architecture/07-fx-rack.md)
 - [07.4 — выход Monitor](docs/architecture/07a-monitor-output.md)
 - [07.5 — HOME / CONFIG, Bus Send Configuration](docs/architecture/07b-home-bus-config.md)
+- [07.6 — Stereo Link и FX L/R Link](docs/architecture/07c-stereo-link.md)
 
-Профиль x32-fullsize-development версии 1 — проектный, firmware не утверждена. Схема проекта v5 поддерживает импорт v1–v4. Аудиограф не воспроизводит полную X32. Параметры, диапазоны и начальные значения не следует интерпретировать как заводские характеристики. Отключённые уровни представлены строкой "-inf".
+Профиль x32-fullsize-development версии 1 — проектный, firmware не утверждена. Схема проекта v6 поддерживает импорт v1–v5. Аудиограф не воспроизводит полную X32. Параметры, диапазоны и начальные значения не следует интерпретировать как заводские характеристики. Отключённые уровни представлены строкой "-inf".

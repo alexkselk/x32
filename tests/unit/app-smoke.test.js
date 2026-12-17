@@ -110,9 +110,14 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     assert.equal(map.get('left-strips').children[8].children[4].attributes['aria-pressed'],'false');
     assert.equal(map.get('left-strips').children[8].children[6].textContent,'-8 dB');
     assert.match(lrR.textContent,/ON$/);
-
-
-
+    const fxLink=fx.children[1].children[0].children[1];
+    await fxLink.emit('click');assert.match(fxLink.textContent,/ON$/);
+    await map.get('processing-tabs').children[0].emit('click'); // HOME
+    const channelLink=map.get('processing-pages').children[0].children[1].children[0];
+    await channelLink.emit('click');assert.match(channelLink.textContent,/ON$/);
+    map.get('left-bank').value='inputs-1-16';await map.get('left-bank').emit('change');
+    assert.match(map.get('left-strips').children[0].children[0].textContent,/· L$/);
+    assert.match(map.get('left-strips').children[1].children[0].textContent,/· R$/);
   } finally { if(old===undefined)delete globalThis.document;else globalThis.document=old; }
 });
 

@@ -3,6 +3,7 @@ import { runProcessingOfflineChecks } from '../audio/engine/processingOffline.js
 import { runSoundcheckOfflineChecks } from '../audio/engine/soundcheckOffline.js';
 import { prepareDemoMix,undoDemoMix } from '../audio/sources/demoPreset.js';
 import { serializeState } from '../core/state/serialization.js';
+import { linkedPair } from '../core/routing/stereo.js';
 import { inputPorts } from '../core/routing/model.js';
 import { LISTEN_TARGETS } from '../audio/engine/routingPlan.js';
 import { createRoutingAudioEngine, isAudioSupported, runRoutingOfflineChecks, TAP_IDS, DEFAULT_LISTEN_LEVEL, MAX_LISTEN_GAIN } from '../audio/index.js';
@@ -24,6 +25,13 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
   $('source-mode').value='sine';
   $('source-mode').addEventListener('change',()=>{engine.configure({sourceMode:$('source-mode').value});refresh();});
   let frame = null, lastRead = 0, offlineBusy = false, starterChanges=null;
+  function updateListenLabels(s){
+    for(const option of Array.from($('listen-target').children)){
+      const pair=linkedPair(s,option.value);
+      const label=id=>CHANNELS.find(c=>c.id===id)?.label??id.replace('port:','');
+      option.textContent=pair?pair.map(label).join(' / ')+' · Stereo':label(option.value);
+    }
+  }
   const refresh = () => {
     const telemetry = engine.readTelemetry();
     $('audio-state').textContent = statusNames[telemetry.status] ?? telemetry.status;
@@ -155,7 +163,7 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
     if(document.hidden){void engine.stop();refresh();}
   });
   globalThis.addEventListener?.('pagehide',()=>{void engine.stop();});
-  store.subscribe(()=>refresh());
-  refresh();
+  store.subscribe(s=>{updateListenLabels(s);refresh();});
+  updateListenLabels(store.getState());refresh();
   return engine;
 }

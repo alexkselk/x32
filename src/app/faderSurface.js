@@ -2,6 +2,7 @@ import { CHANNELS,DCA_GROUPS,pad } from '../core/registry/entities.js';
 import { getControlBinding,selectEffectiveMute,selectParameter } from '../core/selectors/bindings.js';
 import { surfaceBaseBinding,surfaceMeterId } from '../core/selectors/surface.js';
 import { resolveChannelSource, isSubgroupSend, effectiveSendDb } from '../core/routing/model.js';
+import { linkedPair, stereoSide } from '../core/routing/stereo.js';
 import { DEMO_TRACKS } from '../audio/sources/virtualSources.js';
 import { positionToDb,dbToPosition,displayDb,FADER_MAX } from './faderScale.js';
 
@@ -95,7 +96,9 @@ export function mountFaderSurface(store){
       s.baseId=id;s.binding=b;
       const channel=id&&state.console.channels[id],source=channel?resolveChannelSource(state,id):null;
       const label=labels.get(id)??'—',instrument=demoMode&&source?demoLabels.get(source.sourceId):null;
-      s.number.textContent=label;
+      const pair=linkedPair(state,id);
+      s.number.textContent=label+(pair?' · '+stereoSide(id):'');s.root.dataset.linked=String(!!pair);
+      s.number.title=pair?'Stereo Link '+pair.map(x=>labels.get(x)).join(' / '):label;
       const isSend=b?.parameterId==='send.levelDb';
       const sendInfo=isSend?state.console.sends[b.targetId]:null,subgroup=isSubgroupSend(sendInfo),subLevel=subgroup?effectiveSendDb(sendInfo):null;
       const context=sendInfo?(s.controlId.startsWith('left:')?'→ '+(labels.get(sendInfo.destinationId)??sendInfo.destinationId):(labels.get(sendInfo.sourceId)??sendInfo.sourceId)+' →'):null;
@@ -134,7 +137,9 @@ export function mountFaderSurface(store){
   const pan=$('surface-pan'),panValue=$('surface-pan-value'),lr=$('surface-selected-name');
   function renderSelected(state){
     const id=state.session.selectedChannelId,p=selectParameter(state,id,'channel.pan');
-    lr.textContent=labels.get(id)??id;pan.disabled=!p;pan.value=String(p?.value??0);
+    const pair=linkedPair(state,id);
+    $('surface-pan-mode').textContent=pair?'BAL':'PAN';pan.setAttribute('aria-label',pair?'Stereo Balance':'Pan');
+    lr.textContent=pair?pair.map(x=>labels.get(x)).join(' / '):(labels.get(id)??id);pan.disabled=!p;pan.value=String(p?.value??0);
     const value=p?.value??0;panValue.textContent=!p?'—':value===0?'C':(value<0?'L ':'R ')+Math.round(Math.abs(value)*100);
   }
   pan.addEventListener('input',()=>{

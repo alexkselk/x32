@@ -65,7 +65,7 @@ test('BUS-004: prior v3 snapshot migrates without changing mix; metered inactive
   for(const [id,s] of Object.entries(old.console.sends)){if(s.type==='matrixSend')delete old.console.sends[id];else delete s.parameters['send.subgroupAssigned'];}
   for(const c of Object.values(old.console.channels))for(const k of ['channel.monoAssign','channel.monoLevelDb','channel.matrixPolarityInverted'])delete c.parameters[k];
   send(old,'in:01','bus:01')['send.levelDb']=-8;
-  const s=deserializeState(JSON.stringify(old));assert.equal(s.schemaVersion,5);assert.equal(send(s,'in:01','bus:01')['send.levelDb'],-8);
+  const s=deserializeState(JSON.stringify(old));assert.equal(s.schemaVersion,6);assert.equal(send(s,'in:01','bus:01')['send.levelDb'],-8);
   assert.equal(send(s,'bus:01','matrix:01')['send.levelDb'],'-inf');assert.deepEqual(deserializeState(serializeState(s)),s);
   const g=plan(s,'bus:01',true);
   assert.equal(g.meters['send:in:01>bus:01'],'meter:send:in:01>bus:01');

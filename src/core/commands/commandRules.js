@@ -1,4 +1,5 @@
 import { applyRoute, findRoutingCycle, effectiveSendDb } from '../routing/model.js';
+import { stereoPair, stereoSide, linkedPair, linkedPartner, linkedSendIds, isLinkedChannelParameter, FX_LINKED_FIELDS, parameterPatch } from '../routing/stereo.js';
 import { BANKS } from '../registry/entities.js';
 import { isParameterValue, findParameter } from '../registry/parameters.js';
 import { deserializeState } from '../state/serialization.js';
@@ -50,50 +51,92 @@ const sameJson = (a, b) => {
   return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
 };
 
+function finishPatch(state,patch,cycleCheck=false){
+  const paths=patch.paths();
+  if(!paths.length)return same(state);
+  if(cycleCheck){
+    const cycle=findRoutingCycle(patch.next);
+    if(cycle)return fail('ROUTING_CYCLE',cycle.join(' → '));
+  }
+  return applied(patch.next,paths);
+}
+
+// Selected member is the template. Independent input gains, polarity and
+// patching are intentionally excluded; no cross-connection of audio sources.
+function setChannelLink(state,id,value){
+  const pair=stereoPair(id);
+  if(!pair)return fail('UNAVAILABLE_PARAMETER','No adjacent stereo pair');
+  const partner=pair.find(x=>x!==id),patch=parameterPatch(state);
+  for(const member of pair)patch.set('channels',member,'channel.stereoLinked',value);
+  if(value){
+    const p=state.console.channels[id].parameters;
+    for(const key of Object.keys(p).filter(isLinkedChannelParameter))patch.set('channels',partner,key,p[key]);
+    for(const member of pair)patch.set('channels',member,'channel.pan',0); // balance
+    // Copy incoming AND outgoing send groups where they exist (a bus is both).
+    // Snapshot originals before editing, because one operation can touch 4 sends.
+    for(const send of Object.values(state.console.sends)){
+      if(send.sourceId!==id&&send.destinationId!==id)continue;
+      const targets=linkedSendIds(patch.next,send);
+      for(const targetId of targets)for(const [key,v] of Object.entries(send.parameters))patch.set('sends',targetId,key,v);
+    }
+  }else{
+    // At unlink preserve discrete left/right placement, then PAN is independent.
+    for(const member of pair)patch.set('channels',member,'channel.pan',stereoSide(member)==='L'?-1:1);
+  }
+  return finishPatch(state,patch,true);
+}
+
 function updateParameter(state, command) {
   const target = resolveTarget(state, command.targetId);
   if (!target) return fail('UNKNOWN_TARGET', 'Unknown parameter target');
-  const binding = selectParameter(state, command.targetId, command.parameterId);
+  const {targetId,parameterId,value}=command;
+  const binding = selectParameter(state,targetId,parameterId);
   if (!binding) return fail('UNAVAILABLE_PARAMETER', 'Parameter unavailable for target');
-  if (!isParameterValue(binding.definition, command.value)) return fail('INVALID_VALUE', 'Value outside parameter definition');
-  if (binding.value === command.value) return same(state);
-  // Copy only the affected branches; the immutable old snapshot remains valid.
-  const collection = target.collection;
-  const entity = { ...target.entity, parameters: { ...target.entity.parameters, [command.parameterId]: command.value } };
-  const paths=[['console', collection, command.targetId, 'parameters', command.parameterId]];
-  if(command.parameterId==='send.tap'&&(command.value==='subgroup'||binding.value==='subgroup')){
-    entity.parameters['send.subgroupAssigned']=command.value==='subgroup'&&effectiveSendDb(target.entity)!=='-inf';
-    paths.push(['console', collection, command.targetId,'parameters','send.subgroupAssigned']);
+  if (!isParameterValue(binding.definition,value)) return fail('INVALID_VALUE', 'Value outside parameter definition');
+  if (binding.value===value) return same(state);
+  if(parameterId==='channel.stereoLinked')return setChannelLink(state,targetId,value);
+  const collection=target.collection,patch=parameterPatch(state);
+  const set=(id,key,v)=>patch.set(collection,id,key,v);
+  if(collection==='sends'){
+    const ids=linkedSendIds(state,target.entity);
+    const changeMembership=parameterId==='send.tap'&&(value==='subgroup'||binding.value==='subgroup');
+    const member=changeMembership&&value==='subgroup'&&effectiveSendDb(target.entity)!=='-inf';
+    for(const id of ids){
+      set(id,parameterId,value);
+      if(changeMembership)set(id,'send.subgroupAssigned',member);
+    }
+  }else{
+    set(targetId,parameterId,value);
+    if(collection==='channels'&&isLinkedChannelParameter(parameterId)){
+      const partner=linkedPartner(state,targetId);
+      if(partner)set(partner,parameterId,value);
+    }
+    if(collection==='fx'){
+      const p=target.entity.parameters;
+      if(parameterId==='fx.lrLinked'&&value)
+        for(const field of FX_LINKED_FIELDS)set(targetId,'fx.'+field+'R',p['fx.'+field+'L']);
+      else if(p['fx.lrLinked']){
+        for(const field of FX_LINKED_FIELDS)for(const side of ['L','R'])
+          if(parameterId==='fx.'+field+side)set(targetId,'fx.'+field+(side==='L'?'R':'L'),value);
+      }
+    }
   }
-  const console = { ...state.console, [collection]: { ...state.console[collection], [command.targetId]: entity } };
-  const next={...state,console};
-  if (['send.levelDb','send.tap','send.subgroupAssigned','fx.algorithm'].includes(command.parameterId)) {
-    const cycle=findRoutingCycle(next);
-    if(cycle)return fail('ROUTING_CYCLE',cycle.join(' → '));
-  }
-  return applied(next, paths);
+  return finishPatch(state,patch,['send.levelDb','send.tap','send.subgroupAssigned','fx.algorithm'].includes(parameterId));
 }
 
-// The whole destination configuration is one revision: no partially converted
-// bus is audible, and no existing level/mute/fader is overwritten.
+// A linked destination pair is configured atomically as one stereo bus.
 function configureDestination(state,command){
   const ch=state.console.channels[command.targetId];
   if(!ch||!['bus','matrix'].includes(ch.type))return fail('INVALID_DESTINATION','Select a Mix Bus or Matrix');
   const key=ch.type==='bus'?'send.tap':'matrixSend.tap';
   if(!isParameterValue(findParameter(key),command.value))return fail('INVALID_VALUE','Unsupported destination tap');
-  const sends={...state.console.sends},paths=[];
+  const patch=parameterPatch(state),destinations=linkedPair(state,ch.id)??[ch.id];
   for(const send of Object.values(state.console.sends)){
-    if(send.destinationId!==ch.id)continue;
-    const p={...send.parameters,[key]:command.value};
-    if(send.type==='send')p['send.subgroupAssigned']=command.value==='subgroup'&&effectiveSendDb(send)!=='-inf';
-    const changed=Object.keys(p).filter(k=>p[k]!==send.parameters[k]);
-    if(!changed.length)continue;
-    sends[send.id]={...send,parameters:p};
-    paths.push(...changed.map(k=>['console','sends',send.id,'parameters',k]));
+    if(!destinations.includes(send.destinationId))continue;
+    patch.set('sends',send.id,key,command.value);
+    if(send.type==='send')patch.set('sends',send.id,'send.subgroupAssigned',command.value==='subgroup'&&effectiveSendDb(send)!=='-inf');
   }
-  if(!paths.length)return same(state);
-  const next={...state,console:{...state.console,sends}},cycle=findRoutingCycle(next);
-  return cycle?fail('ROUTING_CYCLE',cycle.join(' → ')):applied(next,paths);
+  return finishPatch(state,patch,true);
 }
 
 function updateContext(state, session, changedPaths) {

@@ -1,5 +1,6 @@
 import { CHANNELS,MATRICES,MATRIX_SOURCES,BUSES,SOURCES } from '../core/registry/entities.js';
 import { isSubgroupSend, effectiveSendDb } from '../core/routing/model.js';
+import { linkedPair, stereoSide } from '../core/routing/stereo.js';
 import { selectParameter } from '../core/selectors/bindings.js';
 import { dbToPosition,positionToDb,displayDb,FADER_MAX } from './faderScale.js';
 
@@ -28,8 +29,10 @@ export function mountSendsPanel(store,host){
     const meter=el('meter','send-meter');meter.min=-60;meter.max=0;meter.value=-60;meter.setAttribute('aria-label','Уровень посыла');
     const bottom=el('div','send-actions'),tap=el('select','send-tap'),mute=button('MUTE','send-mute'),sub=button('SUB','send-sub');
     for(const [v,label] of tapItems){const opt=el('option','',label);opt.value=v;tap.append(opt);}
-    bottom.append(tap,mute,sub);root.append(title,read,range,meter,bottom);grid.append(root);
-    const slot={root,title,read,range,tap,mute,sub,meter,id:null,tapKey:null,gesture:null};
+    const panBox=el('label','send-pan-box'),panLabel=el('span','send-pan-label','PAN'),panRead=el('output','send-pan-value','C'),pan=el('input','process-slider');
+    pan.type='range';pan.min='-1';pan.max='1';pan.step='.01';panBox.append(panLabel,panRead,pan);
+    bottom.append(tap,mute,sub);root.append(title,read,range,meter,bottom,panBox);grid.append(root);
+    const slot={root,title,read,range,tap,mute,sub,meter,panBox,panLabel,panRead,pan,id:null,tapKey:null,gesture:null,panGesture:null};
     const param=(s,id)=>slot.id?selectParameter(s,slot.id,id):null;
     const write=(id,value)=>{const s=store.getState(),p=param(s,id);if(p)set(p.targetId,p.parameterId,value,p.revision);};
     range.addEventListener('pointerdown',()=>{const p=param(store.getState(),'send.levelDb');slot.gesture=p?{id:p.targetId,revision:p.revision}:null;});
@@ -40,6 +43,16 @@ export function mountSendsPanel(store,host){
       const r=set(p.targetId,p.parameterId,positionToDb(Number(range.value)),p.revision);
       if(g){if(r.ok)g.revision=r.revision;else slot.gesture={blocked:true};}if(!r.ok)render(s);
     });
+    pan.addEventListener('pointerdown',()=>{const p=param(store.getState(),'send.pan');slot.panGesture=p?{id:p.targetId,revision:p.revision}:null;});
+    for(const event of ['pointerup','pointercancel','lostpointercapture','blur'])pan.addEventListener(event,()=>{slot.panGesture=null;});
+    pan.addEventListener('input',()=>{
+      const s=store.getState(),p=param(s,'send.pan'),g=slot.panGesture;
+      if(!p||pan.disabled||g?.blocked||(g&&(g.id!==p.targetId||g.revision!==p.revision))){if(g)slot.panGesture={blocked:true};render(s);return;}
+      const r=set(p.targetId,p.parameterId,Number(pan.value),p.revision);
+      if(g){if(r.ok)g.revision=r.revision;else slot.panGesture={blocked:true};}
+      if(!r.ok)render(s);
+    });
+    pan.addEventListener('dblclick',()=>{if(!pan.disabled)write('send.pan',0);});
     range.addEventListener('dblclick',()=>{if(!isSubgroupSend(store.getState().console.sends[slot.id]))write('send.levelDb',0);});
     mute.addEventListener('click',()=>{const p=param(store.getState(),'send.muted');if(p)write(p.parameterId,!p.value);});
     sub.addEventListener('click',()=>{const p=param(store.getState(),'send.subgroupAssigned');if(p)write(p.parameterId,!p.value);});
@@ -58,7 +71,9 @@ export function mountSendsPanel(store,host){
       if(slot.id!==item?.id){slot.id=item?.id??null;slot.meter.value=-60;}
       if(!item)return;
       const send=s.console.sends[item.id],p=send.parameters,subgroup=isSubgroupSend(send),subLevel=effectiveSendDb(send);
-      slot.title.textContent=item.label;slot.title.title=names.get(send.sourceId)+' → '+names.get(send.destinationId);slot.tapKey=send.type==='matrixSend'?'matrixSend.tap':'send.tap';
+      const destPair=linkedPair(s,send.destinationId),sourceStereo=send.sourceId==='main:LR'||!!linkedPair(s,send.sourceId);
+      const side=destPair?stereoSide(send.destinationId):null;
+      slot.title.textContent=item.label+(destPair?' · '+side+' LINK':'');slot.title.title=names.get(send.sourceId)+' → '+names.get(send.destinationId);slot.tapKey=send.type==='matrixSend'?'matrixSend.tap':'send.tap';
       slot.range.disabled=subgroup;slot.range.value=String(dbToPosition(subgroup?subLevel:p['send.levelDb']));
       slot.read.textContent=subgroup?(subLevel===0?'0 dB · SUB':'SUB OFF'):displayDb(p['send.levelDb'])+' dB';
       slot.range.setAttribute('aria-label',item.label+' send level');slot.range.setAttribute('aria-valuetext',slot.read.textContent);
@@ -66,6 +81,10 @@ export function mountSendsPanel(store,host){
       // Keep native select stable when the bank changes; hide inapplicable taps.
       for(const opt of Array.from(slot.tap.children))opt.hidden=send.type==='matrixSend'&&['pre-eq','post-eq','subgroup'].includes(opt.value);
       slot.tap.disabled=subgroup;slot.tap.value=subgroup?'subgroup':p[slot.tapKey];slot.tap.setAttribute('aria-label',item.label+' tap');
+      slot.panBox.hidden=!destPair||((c.mode==='mix'||c.mode==='matrix')&&side==='R');slot.pan.disabled=slot.panBox.hidden;
+      slot.panLabel.textContent=sourceStereo?'BAL':'PAN';
+      const panValue=p['send.pan'];slot.pan.value=String(panValue);slot.panRead.textContent=panValue===0?'C':(panValue<0?'L ':'R ')+Math.round(Math.abs(panValue)*100);
+      slot.pan.setAttribute('aria-label',item.label+(sourceStereo?' send balance':' send pan'));slot.pan.setAttribute('aria-valuetext',slot.panRead.textContent);
       slot.sub.hidden=send.type==='matrixSend';pressed(slot.sub,p['send.subgroupAssigned']);pressed(slot.mute,p['send.muted']);slot.mute.setAttribute('aria-label',item.label+' send mute');slot.sub.setAttribute('aria-label',item.label+' subgroup');
     });
   }

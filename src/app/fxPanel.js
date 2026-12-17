@@ -1,5 +1,6 @@
 import { FX_SLOTS, BUSES } from '../core/registry/entities.js';
 import { FX_INPUT_SOURCES } from '../core/routing/model.js';
+import { linkedPair, linkedSendIds } from '../core/routing/stereo.js';
 import { findParameter } from '../core/registry/parameters.js';
 
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
@@ -21,13 +22,13 @@ export function prepareFxExample(state,slot){
   if(!p||!buses?.length||!['input','aux'].includes(ch?.type))return null;
   if(p['fx.algorithm']==='off')p['fx.algorithm']='hall';
   for(const bus of buses){
-    const send=c.sends['send:'+ch.id+'>'+bus].parameters;
-    Object.assign(send,{'send.levelDb':-10,'send.tap':'post-fader','send.muted':false,'send.subgroupAssigned':false});
-    Object.assign(c.channels[bus].parameters,{'channel.faderDb':0,'channel.muted':false});
+    const send=c.sends['send:'+ch.id+'>'+bus];
+    for(const id of linkedSendIds(next,send))Object.assign(c.sends[id].parameters,{'send.levelDb':-10,'send.tap':'post-fader','send.muted':false,'send.subgroupAssigned':false});
+    for(const id of linkedPair(next,bus)??[bus])Object.assign(c.channels[id].parameters,{'channel.faderDb':0,'channel.muted':false});
   }
   for(const side of ['L','R']){
-    const ret=c.channels['fxret:'+slot.split(':')[1]+':'+side].parameters;
-    Object.assign(ret,{'channel.faderDb':-8,'channel.pan':side==='L'?-1:1,'channel.mainAssign':true,'channel.muted':false});
+    const id='fxret:'+slot.split(':')[1]+':'+side,ret=c.channels[id].parameters;
+    Object.assign(ret,{'channel.faderDb':-8,'channel.pan':linkedPair(next,id)?0:side==='L'?-1:1,'channel.mainAssign':true,'channel.muted':false});
     p['fx.mute'+side]=false;
   }
   next.session.sof.active=false;
@@ -58,6 +59,11 @@ export function mountFxPanel(store,host){
     });
   }
   routeBox.append(routeApply,routeCancel);header.append(algorithmLabel,routeBox);
+  const lrLink=button('L/R LINK','process-band');
+  lrLink.id='fx-lr-link';lrLink.setAttribute('aria-label','FX L/R Link');
+  lrLink.title='Связать Time, Feedback и Mute L/R; при включении значения L копируются в R. Входы и возвраты независимы.';
+  lrLink.addEventListener('click',()=>set('fx.lrLinked',!store.getState().console.fx[selected].parameters['fx.lrLinked']));
+  algorithmLabel.append(lrLink);
   const meters=el('div','fx-meters'),meterFields=[],sideControls=[];
   for(const side of ['L','R']){
     const b=button('MUTE '+side,'send-mute'),group=el('div','fx-meter-side');
@@ -123,7 +129,7 @@ export function mountFxPanel(store,host){
       b.textContent=desc.label+' · '+(params?names[params['fx.algorithm']]:'Insert (далее)');
       pressed(b,desc.id===selected);
     }
-    algorithm.value=alg;
+    algorithm.value=alg;pressed(lrLink,p['fx.lrLinked']);lrLink.textContent='L/R LINK '+(p['fx.lrLinked']?'ON':'OFF');
     for(const side of ['L','R'])sourceSelects[side].value=draft?.value[side]??route[side];
     routeApply.disabled=!draft;routeCancel.disabled=!draft;
     for(const {side,mute,lr} of sideControls){

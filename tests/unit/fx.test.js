@@ -101,7 +101,7 @@ test('FX-004: v4 migration preserves routing and initializes effects off',()=>{
   }
   old.console.channels['in:01'].parameters['channel.faderDb']=-11;
   const next=deserializeState(JSON.stringify(old));
-  assert.equal(next.schemaVersion,5);
+  assert.equal(next.schemaVersion,6);
   assert.deepEqual(next.console.routing.fxInputRoutes['fx:03'],{L:'bus:15',R:'bus:15'});
   assert.equal(next.console.fx['fx:03'].parameters['fx.algorithm'],'off');
   assert.equal(next.console.channels['in:01'].parameters['channel.faderDb'],-11);

@@ -1,6 +1,6 @@
-import { createMonitorLimiter } from './monitorLimiter.js?v=07.5';
-import { createStage } from './channelDSP.js?v=07.5';
-import { createFxStage } from './fxDSP.js?v=07.5';
+import { createMonitorLimiter } from './monitorLimiter.js?v=07.6';
+import { createStage } from './channelDSP.js?v=07.6';
+import { createFxStage } from './fxDSP.js?v=07.6';
 class ChannelStage extends AudioWorkletProcessor {
   constructor(options){
     super();const {kind,config}=options.processorOptions;

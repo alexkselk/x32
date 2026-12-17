@@ -4,6 +4,7 @@ import { surfaceChannelIds,surfaceMeterId } from '../../core/selectors/surface.j
 import { SOURCE_MODES, sourcePortsFor } from '../sources/virtualSources.js';
 import { CHANNELS, PORTS, pad } from '../../core/registry/entities.js';
 import { resolveChannelSource, digitalSource, findRoutingCycle, inputPorts, effectiveSendDb, effectiveSendTap } from '../../core/routing/model.js';
+import { linkedPair, stereoSide, stereoBalance, monoPan } from '../../core/routing/stereo.js';
 import { selectEffectiveMute } from '../../core/selectors/bindings.js';
 import { dbToGain } from '../dsp/levels.js';
 import { TAP_IDS } from './testPath.js';
@@ -81,10 +82,22 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
     const gain=dbToGain(level)*(p['send.muted']?0:1)*(tap==='post-fader'?1:mute(source));
     const dest=raw(s.destinationId),sendNode=metered?'meter:'+s.id:dest;
     if(metered){node(sendNode);sendMeters[s.id]=sendNode;if(level!=='-inf')link(sendNode,dest);}
+    const destinationPair=linkedPair(state,s.destinationId),sourcePair=linkedPair(state,source);
+    const destSide=destinationPair?stereoSide(s.destinationId):null;
+    const pan=p['send.pan']??0;
     if(source==='main:LR'){
-      // Defined teaching fold-down: coherent L=R remains unity, no hidden normalization.
-      for(const side of ['L','R'])link(tap==='post-fader'?post(source,side):pre(source,side),sendNode,gain*.5);
-    }else link(tap==='post-fader'?post(source):tap==='pre-eq'?beforeEq(source):tap==='post-eq'?afterEq(source):pre(source),sendNode,gain);
+      const mainTap=side=>tap==='post-fader'?post(source,side):pre(source,side);
+      if(destSide)link(mainTap(destSide),sendNode,gain*stereoBalance(pan,destSide));
+      // Mono matrix continues to use the documented fold-down.
+      else for(const side of ['L','R'])link(mainTap(side),sendNode,gain*.5);
+    }else{
+      const from=tap==='post-fader'?post(source):tap==='pre-eq'?beforeEq(source):tap==='post-eq'?afterEq(source):pre(source);
+      if(!destSide)link(from,sendNode,gain); // discrete inputs sum in a mono destination
+      else if(sourcePair){
+        // No L-to-R/R-to-L crossfeed: two independent stereo signal paths.
+        if(stereoSide(source)===destSide)link(from,sendNode,gain*stereoBalance(pan,destSide));
+      }else link(from,sendNode,gain*monoPan(pan,destSide));
+    }
   }
   for(const side of ['L','R']){
     processChannel({id:'main:LR',type:'main'},side,`main:LR/${side}/raw`);
@@ -93,9 +106,13 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
     const p=c.channels[ch.id].parameters,theta=Math.PI*(p['channel.pan']+1)/4;
     if(p['channel.monoAssign']&&p['channel.monoLevelDb']!=='-inf')link(post(ch.id),raw('main:C'),dbToGain(p['channel.monoLevelDb']));
     if(!p['channel.mainAssign'])continue;
-    const assign=1;
-    link(post(ch.id),'main:LR/L/raw',assign*Math.cos(theta));
-    link(post(ch.id),'main:LR/R/raw',assign*Math.sin(theta));
+    if(linkedPair(state,ch.id)){
+      const side=stereoSide(ch.id);
+      link(post(ch.id),'main:LR/'+side+'/raw',stereoBalance(p['channel.pan'],side));
+    }else{
+      link(post(ch.id),'main:LR/L/raw',Math.cos(theta));
+      link(post(ch.id),'main:LR/R/raw',Math.sin(theta));
+    }
   }
   function outputSignal(a){
     const id=a.sourceId;
@@ -127,7 +144,8 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
     for(const side of ['L','R'])meters[surfaceMeterId('main:LR',side)]=post('main:LR',side);
   }
   const monoListen=c.channels[listenTarget]?post(listenTarget):listenTarget;
-  const output=listenTarget==='main:LR'?[post('main:LR','L'),post('main:LR','R')]:[monoListen,monoListen];
+  const listenPair=linkedPair(state,listenTarget);
+  const output=listenTarget==='main:LR'?[post('main:LR','L'),post('main:LR','R')]:listenPair?listenPair.map(id=>post(id)):[monoListen,monoListen];
   // Pull the transitive dependencies of meters and outputs, excluding zero gains
   // only at materialization time? Keep zero edges for smooth parameter changes.
   const incoming=new Map();

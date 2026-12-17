@@ -1,4 +1,5 @@
 import { validChannelSource, validAssignment, INPUT_BLOCKS, AUX_REMAP, DIGITAL_BLOCKS, findRoutingCycle, validFxInputRoute } from '../routing/model.js';
+import { STEREO_PAIRS, isLinkedChannelParameter, linkedSendIds, FX_LINKED_FIELDS } from '../routing/stereo.js';
 import { createInitialState } from './initialState.js';
 import { CHANNELS, SOURCE_TYPES, BANKS } from '../registry/entities.js';
 import { findParameter, isParameterValue } from '../registry/parameters.js';
@@ -101,6 +102,29 @@ export function validateState(state) {
   }
   inspect(state, expected, []);
   if (!errors.length) {
+    for(const [left,right] of STEREO_PAIRS){
+      const l=state.console.channels[left].parameters,r=state.console.channels[right].parameters;
+      if(l['channel.stereoLinked']!==r['channel.stereoLinked'])fail('console.channels.'+right+'.parameters.channel.stereoLinked','inconsistent stereo pair');
+      if(l['channel.stereoLinked']&&r['channel.stereoLinked']){
+        for(const key of Object.keys(l).filter(isLinkedChannelParameter))
+          if(l[key]!==r[key])fail('console.channels.'+right+'.parameters.'+key,'linked parameter mismatch');
+      }
+    }
+    const seen=new Set();
+    for(const send of Object.values(state.console.sends)){
+      if(seen.has(send.id))continue;
+      const group=linkedSendIds(state,send);
+      for(const id of group){
+        seen.add(id);
+        const p=state.console.sends[id].parameters;
+        for(const key of Object.keys(p))if(p[key]!==send.parameters[key])fail('console.sends.'+id+'.parameters.'+key,'linked send mismatch');
+      }
+    }
+    for(const fx of Object.values(state.console.fx)){
+      const p=fx.parameters;
+      if(p?.['fx.lrLinked'])for(const field of FX_LINKED_FIELDS)
+        if(p['fx.'+field+'L']!==p['fx.'+field+'R'])fail('console.fx.'+fx.id+'.parameters.fx.'+field+'R','FX L/R link mismatch');
+    }
     const cycle=findRoutingCycle(state);
     if(cycle)fail('console.routing', 'routing cycle: '+cycle.join(' → '));
   }
