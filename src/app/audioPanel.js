@@ -38,10 +38,10 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
   $('audio-jazz-load').addEventListener('click',chooseJazz);
   jazzFile.addEventListener('change',async()=>{
     if(loadingMultitrack||!jazzFile.files?.length)return;
-    const files=Array.from(jazzFile.files);jazzFile.value='';loadingMultitrack=true;
+    const files=Array.from(jazzFile.files),full=$('jazz-import-length').value==='full';jazzFile.value='';loadingMultitrack=true;
     jazzStatus.textContent='Читаю и проверяю синхронные дорожки…';refresh();
     try{
-      const bank=await readMultitrack(files,{onProgress:({index,total,name})=>{jazzStatus.textContent='Читаю дорожку '+index+'/'+total+': '+name;}});
+      const bank=await readMultitrack(files,{full,onProgress:({index,total,name})=>{jazzStatus.textContent='Читаю дорожку '+index+'/'+total+': '+name;}});
       if(!engine.installMultitrack(bank))throw new Error('Не удалось подключить мультитрек');
       $('source-mode').value='jazz';
       jazzStatus.textContent=bank.fileCount+' WAV · '+bank.tracks.length+' входов · петля '+bank.loopSeconds.toFixed(1)+' с. Нажмите ▶ All The Gin Is Gone. Микс не изменён.';
@@ -80,6 +80,7 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
     $('audio-jazz').disabled=loadingMultitrack||offlineBusy||!audioSupported()||telemetry.status==='starting';
     $('audio-jazz-load').disabled=loadingMultitrack||offlineBusy||!audioSupported()||telemetry.status==='starting';
     $('source-mode').disabled=loadingMultitrack;
+    $('jazz-import-length').disabled=loadingMultitrack;
     $('audio-demo-mix').disabled=offlineBusy||telemetry.status==='starting';
     $('audio-restore').disabled=!starterChanges||offlineBusy||telemetry.status==='starting';
     const mode=engine.getRoutingOptions().sourceMode;

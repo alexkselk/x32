@@ -313,3 +313,6 @@ header p{font-size:12px}
 .jazz-source-info details{flex-basis:100%}
 .jazz-source-info details[hidden]{display:none}
 .jazz-source-info ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 14px;padding:8px 0 0 20px;margin:0}
+
+.jazz-import-length{display:flex;align-items:center;gap:6px;max-width:100%;flex-wrap:wrap}
+.jazz-import-length select{font-size:11px;max-width:100%;padding:4px 6px}

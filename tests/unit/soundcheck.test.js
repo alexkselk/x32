@@ -139,3 +139,19 @@ test('VS-008: read only first minute of long 24-bit WAV; cancel stream after pre
   assert.equal(v.getUint32(40,true),60*8000*2*3);
   assert.ok(sent<raw.length);assert.equal(cancelled,true);
 });
+
+test('VS-009: opt-in full multitrack bypasses both 60-second truncation stages',async()=>{
+  const raw=makeWave(1,75),file=new Blob([raw]);file.name='01_Kick.wav';
+  function createDecoder(){
+    return {decodeAudioData:async bytes=>{
+      const v=new DataView(bytes),rate=v.getUint32(24,true),length=v.getUint32(40,true)/3;
+      const pcm=new Float32Array(length);
+      return {numberOfChannels:1,sampleRate:rate,length,duration:length/rate,getChannelData:()=>pcm};
+    }};
+  }
+  const short=await readMultitrack([file],{createDecoder});
+  const full=await readMultitrack([file],{createDecoder,full:true});
+  assert.equal(short.loopSeconds,60);
+  assert.equal(full.loopSeconds,75);
+  assert.equal(full.tracks[0].buffer.length,75*8000);
+});

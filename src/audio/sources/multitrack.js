@@ -1,7 +1,7 @@
 import { pad } from '../../core/registry/entities.js';
 
 const MAX_ARCHIVE=2*1024**3,MAX_TRACKS=32,MAX_DIRECTORY=16*1024**2,MAX_HEADER=16*1024**2;
-const MAX_SECONDS=60,MAX_PREFIX=64*1024**2;
+const MAX_SECONDS=60,MAX_PREFIX=64*1024**2,MAX_FULL_PCM=512*1024**2;
 const wavName=name=>name.split('/').pop();
 const audioEntry=name=>/\.wav$/i.test(name)&&!/(^|\/)__MACOSX\//.test(name)&&!wavName(name).startsWith('._');
 const sortTracks=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'});
@@ -50,11 +50,12 @@ export async function zipWavEntries(blob){
   return entries.sort(sortTracks);
 }
 
-// Rebuild a self-contained PCM/float WAV with only the first requested frames.
+// Rebuild a self-contained PCM/float WAV with requested frames, or all PCM in full mode.
 // No decoded full song and no large uncompressed ZIP arrays. RIFF metadata
 // (bext, JUNK, LIST, iXML, etc.) is skipped; fmt preserves extensible WAV data.
 export async function readWavPrefix(stream,sourceSize,seconds=MAX_SECONDS){
-  const reader=stream.getReader();let chunk=new Uint8Array(0),offset=0,position=0;
+  if(seconds!==Infinity&&(!Number.isFinite(seconds)||seconds<=0))throw new Error('Неверная длительность импорта');
+  const full=seconds===Infinity,reader=stream.getReader();let chunk=new Uint8Array(0),offset=0,position=0;
   async function take(length,target=null){
     if(length<0||position+length>sourceSize)throw new Error('WAV: повреждён размер блока');
     let copied=0;
@@ -86,8 +87,9 @@ export async function readWavPrefix(stream,sourceSize,seconds=MAX_SECONDS){
           throw new Error('WAV: поддерживаются моно/стерео PCM 8–32 bit и IEEE float');
       }else if(id==='data'){
         if(!fmt||!align||size%align)throw new Error('WAV: неверный PCM блок');
-        const cropped=Math.min(size,Math.floor(rate*seconds)*align),fmtPad=fmt.length%2,dataPad=cropped%2;
-        if(cropped<align||cropped>MAX_PREFIX)throw new Error('WAV: слишком большая или пустая аудиодорожка');
+        const cropped=full?size:Math.min(size,Math.floor(rate*seconds)*align),fmtPad=fmt.length%2,dataPad=cropped%2;
+        if(cropped<align||cropped>(full?MAX_FULL_PCM:MAX_PREFIX))
+          throw new Error(full?'WAV: одна дорожка превышает 512 МБ PCM':'WAV: слишком большая или пустая аудиодорожка');
         const dataOffset=12+8+fmt.length+fmtPad+8,out=new Uint8Array(dataOffset+cropped+dataPad),v=view(out);
         putCC(out,0,'RIFF');v.setUint32(4,out.length-8,true);putCC(out,8,'WAVE');
         putCC(out,12,'fmt ');v.setUint32(16,fmt.length,true);out.set(fmt,20);
@@ -102,7 +104,7 @@ export async function readWavPrefix(stream,sourceSize,seconds=MAX_SECONDS){
     throw new Error('WAV: не найден PCM блок');
   }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
-export async function readMultitrack(files,{createDecoder,onProgress=()=>{}}={}){
+export async function readMultitrack(files,{createDecoder,full=false,onProgress=()=>{}}={}){
   files=Array.from(files??[]);
   if(!files.length)throw new Error('Выберите ZIP или все WAV-дорожки');
   let entries;
@@ -120,11 +122,11 @@ export async function readMultitrack(files,{createDecoder,onProgress=()=>{}}={})
   const tracks=[];let minLength=Infinity,maxLength=0,rate=null;
   for(const [i,entry] of entries.entries()){
     onProgress({index:i+1,total:entries.length,name:entry.name});
-    const audio=await decoder.decodeAudioData(await readWavPrefix(entry.stream(),entry.size));
+    const audio=await decoder.decodeAudioData(await readWavPrefix(entry.stream(),entry.size,full?Infinity:MAX_SECONDS));
     if(![1,2].includes(audio.numberOfChannels)||!audio.length||!Number.isFinite(audio.sampleRate))throw new Error('Неподдерживаемый WAV: '+entry.name);
     rate??=audio.sampleRate;
     if(audio.sampleRate!==rate)throw new Error('Дорожки не удалось привести к общей частоте');
-    const length=Math.min(audio.length,Math.round(MAX_SECONDS*rate));
+    const length=full?audio.length:Math.min(audio.length,Math.round(MAX_SECONDS*rate));
     minLength=Math.min(minLength,length);maxLength=Math.max(maxLength,length);
     const name=wavName(entry.name).replace(/\.wav$/i,'').replace(/^\d+[\s._-]*/,'').replace(/_/g,' ').trim()||wavName(entry.name);
     for(let i=0;i<audio.numberOfChannels;i++){
