@@ -85,13 +85,19 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     map.get('send-source').value='in:01';await map.get('send-source').emit('change');
     assert.equal(map.get('send-level').value,'0');
     map.get('channel').value='matrix:01';await map.get('channel').emit('change');
-    assert.equal(map.get('processing-tabs').children[4].textContent,'FEEDS');
+    assert.equal(map.get('processing-tabs').children[5].textContent,'FEEDS');
     assert.match(map.get('sof-mode').textContent,/Обратных посылов нет/);
     map.get('channel').value='bus:01';await map.get('channel').emit('change');
-    assert.equal(map.get('processing-tabs').children[4].textContent,'SENDS');
+    assert.equal(map.get('processing-tabs').children[5].textContent,'SENDS');
+    await map.get('processing-tabs').children[1].emit('click'); // HOME → CONFIG
+    const config=map.get('processing-pages').children[1].children[0];
+    assert.equal(config.hidden,false);
+    await config.children[1].children[3].emit('click'); // Post Fader
+    assert.equal(map.get('send-tap').value,'post-fader');
+    assert.equal(map.get('send-level').value,'0');
     map.get('channel').value='in:02';await map.get('channel').emit('change');
-    await map.get('processing-tabs').children[6].emit('click');
-    const fx=map.get('processing-pages').children[6];
+    await map.get('processing-tabs').children[7].emit('click');
+    const fx=map.get('processing-pages').children[7];
     assert.equal(fx.children[0].children.length,8);
     await fx.children[4].children[0].emit('click'); // prepare FX example
     assert.equal(map.get('left-bank').value,'aux-usb-fx');

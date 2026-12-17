@@ -11,7 +11,7 @@ const shape=monitorGuardCurve();
 const prepared=new WeakSet();
 export async function prepareRoutingContext(context){
   if(!context.audioWorklet||typeof globalThis.AudioWorkletNode!=='function')throw new Error('Для обработки каналов нужен AudioWorklet (HTTPS и современный браузер).');
-  if(!prepared.has(context)){await context.audioWorklet.addModule(new URL('../dsp/channelWorklet.js?v=07.4',import.meta.url));prepared.add(context);}
+  if(!prepared.has(context)){await context.audioWorklet.addModule(new URL('../dsp/channelWorklet.js?v=07.5',import.meta.url));prepared.add(context);}
 }
 const topology=plan=>JSON.stringify([plan.nodes,plan.edges.map(e=>[e.from,e.to]),plan.meters,plan.output,plan.sourceMode,plan.sourcePorts,Object.entries(plan.effects??{}).map(([id,e])=>[id,e.kind])]);
 export function createRoutingGraph(context){

@@ -1,6 +1,6 @@
-import { applyRoute, findRoutingCycle } from '../routing/model.js';
+import { applyRoute, findRoutingCycle, effectiveSendDb } from '../routing/model.js';
 import { BANKS } from '../registry/entities.js';
-import { isParameterValue } from '../registry/parameters.js';
+import { isParameterValue, findParameter } from '../registry/parameters.js';
 import { deserializeState } from '../state/serialization.js';
 import { deriveSofMode, getControlBinding, resolveTarget, selectParameter } from '../selectors/bindings.js';
 
@@ -8,6 +8,7 @@ export const MAX_SNAPSHOT_CHARS = 4 * 1024 * 1024;
 const ACTORS = new Set(['user', 'training', 'device', 'midi', 'system', 'replay']);
 const RULES = Object.freeze({
   'routing.commit': { required: ['routeKind','targetId','value','expectedRevision'] },
+  'destination.configureSends': { required: ['targetId','value','expectedRevision'] },
   'parameter.set': { required: ['targetId', 'parameterId', 'value'] },
   'control.set': { required: ['controlId', 'targetId', 'parameterId', 'value', 'expectedRevision'] },
   'channel.select': { required: ['targetId'] },
@@ -59,13 +60,40 @@ function updateParameter(state, command) {
   // Copy only the affected branches; the immutable old snapshot remains valid.
   const collection = target.collection;
   const entity = { ...target.entity, parameters: { ...target.entity.parameters, [command.parameterId]: command.value } };
+  const paths=[['console', collection, command.targetId, 'parameters', command.parameterId]];
+  if(command.parameterId==='send.tap'&&(command.value==='subgroup'||binding.value==='subgroup')){
+    entity.parameters['send.subgroupAssigned']=command.value==='subgroup'&&effectiveSendDb(target.entity)!=='-inf';
+    paths.push(['console', collection, command.targetId,'parameters','send.subgroupAssigned']);
+  }
   const console = { ...state.console, [collection]: { ...state.console[collection], [command.targetId]: entity } };
   const next={...state,console};
-  if (['send.levelDb','send.subgroupAssigned','fx.algorithm'].includes(command.parameterId)) {
+  if (['send.levelDb','send.tap','send.subgroupAssigned','fx.algorithm'].includes(command.parameterId)) {
     const cycle=findRoutingCycle(next);
     if(cycle)return fail('ROUTING_CYCLE',cycle.join(' → '));
   }
-  return applied(next, [['console', collection, command.targetId, 'parameters', command.parameterId]]);
+  return applied(next, paths);
+}
+
+// The whole destination configuration is one revision: no partially converted
+// bus is audible, and no existing level/mute/fader is overwritten.
+function configureDestination(state,command){
+  const ch=state.console.channels[command.targetId];
+  if(!ch||!['bus','matrix'].includes(ch.type))return fail('INVALID_DESTINATION','Select a Mix Bus or Matrix');
+  const key=ch.type==='bus'?'send.tap':'matrixSend.tap';
+  if(!isParameterValue(findParameter(key),command.value))return fail('INVALID_VALUE','Unsupported destination tap');
+  const sends={...state.console.sends},paths=[];
+  for(const send of Object.values(state.console.sends)){
+    if(send.destinationId!==ch.id)continue;
+    const p={...send.parameters,[key]:command.value};
+    if(send.type==='send')p['send.subgroupAssigned']=command.value==='subgroup'&&effectiveSendDb(send)!=='-inf';
+    const changed=Object.keys(p).filter(k=>p[k]!==send.parameters[k]);
+    if(!changed.length)continue;
+    sends[send.id]={...send,parameters:p};
+    paths.push(...changed.map(k=>['console','sends',send.id,'parameters',k]));
+  }
+  if(!paths.length)return same(state);
+  const next={...state,console:{...state.console,sends}},cycle=findRoutingCycle(next);
+  return cycle?fail('ROUTING_CYCLE',cycle.join(' → ')):applied(next,paths);
 }
 
 function updateContext(state, session, changedPaths) {
@@ -83,6 +111,8 @@ export function reduceCommand(state, command) {
   switch (command.type) {
     case 'routing.commit':
       return applyRoute(state,command.routeKind,command.targetId,command.value);
+    case 'destination.configureSends':
+      return configureDestination(state,command);
     case 'parameter.set':
       return updateParameter(state, command);
     case 'control.set': {

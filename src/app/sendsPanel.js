@@ -1,4 +1,5 @@
 import { CHANNELS,MATRICES,MATRIX_SOURCES,BUSES,SOURCES } from '../core/registry/entities.js';
+import { isSubgroupSend, effectiveSendDb } from '../core/routing/model.js';
 import { selectParameter } from '../core/selectors/bindings.js';
 import { dbToPosition,positionToDb,displayDb,FADER_MAX } from './faderScale.js';
 
@@ -6,7 +7,7 @@ const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className
 const button=(text,cls)=>{const b=el('button',cls,text);b.type='button';return b;};
 const pressed=(b,on)=>b.setAttribute('aria-pressed',String(!!on));
 const names=new Map(CHANNELS.map(c=>[c.id,c.label]));
-const tapItems=[['pre-eq','Pre EQ'],['post-eq','Post EQ'],['pre-fader','Pre Fader'],['post-fader','Post Fader']];
+const tapItems=[['pre-eq','Pre EQ'],['post-eq','Post EQ'],['pre-fader','Pre Fader'],['post-fader','Post Fader'],['subgroup','Subgroup']];
 export function sendContext(state){
   const id=state.session.selectedChannelId,ch=state.console.channels[id];
   if(['input','aux','fxReturn'].includes(ch.type))return {mode:'mix',size:4,items:BUSES.map(b=>({id:`send:${id}>${b.id}`,label:b.label}))};
@@ -34,15 +35,15 @@ export function mountSendsPanel(store,host){
     range.addEventListener('pointerdown',()=>{const p=param(store.getState(),'send.levelDb');slot.gesture=p?{id:p.targetId,revision:p.revision}:null;});
     for(const event of ['pointerup','pointercancel','lostpointercapture','blur'])range.addEventListener(event,()=>{slot.gesture=null;});
     range.addEventListener('input',()=>{
-      const s=store.getState(),p=param(s,'send.levelDb'),subgroup=param(s,'send.subgroupAssigned')?.value,g=slot.gesture;
+      const s=store.getState(),p=param(s,'send.levelDb'),subgroup=isSubgroupSend(s.console.sends[slot.id]),g=slot.gesture;
       if(!p||subgroup||g?.blocked||(g&&(g.id!==p.targetId||g.revision!==p.revision))){if(g)slot.gesture={blocked:true};render(s);return;}
       const r=set(p.targetId,p.parameterId,positionToDb(Number(range.value)),p.revision);
       if(g){if(r.ok)g.revision=r.revision;else slot.gesture={blocked:true};}if(!r.ok)render(s);
     });
-    range.addEventListener('dblclick',()=>{if(!param(store.getState(),'send.subgroupAssigned')?.value)write('send.levelDb',0);});
+    range.addEventListener('dblclick',()=>{if(!isSubgroupSend(store.getState().console.sends[slot.id]))write('send.levelDb',0);});
     mute.addEventListener('click',()=>{const p=param(store.getState(),'send.muted');if(p)write(p.parameterId,!p.value);});
     sub.addEventListener('click',()=>{const p=param(store.getState(),'send.subgroupAssigned');if(p)write(p.parameterId,!p.value);});
-    tap.addEventListener('change',()=>{if(slot.tapKey&&!param(store.getState(),'send.subgroupAssigned')?.value)write(slot.tapKey,tap.value);});
+    tap.addEventListener('change',()=>{if(slot.tapKey&&!isSubgroupSend(store.getState().console.sends[slot.id]))write(slot.tapKey,tap.value);});
     slots.push(slot);
   }
   function render(s){
@@ -56,16 +57,16 @@ export function mountSendsPanel(store,host){
       const item=i<c.size?c.items[page*c.size+i]:null;slot.root.hidden=!item;
       if(slot.id!==item?.id){slot.id=item?.id??null;slot.meter.value=-60;}
       if(!item)return;
-      const send=s.console.sends[item.id],p=send.parameters,subgroup=!!p['send.subgroupAssigned'];
+      const send=s.console.sends[item.id],p=send.parameters,subgroup=isSubgroupSend(send),subLevel=effectiveSendDb(send);
       slot.title.textContent=item.label;slot.title.title=names.get(send.sourceId)+' → '+names.get(send.destinationId);slot.tapKey=send.type==='matrixSend'?'matrixSend.tap':'send.tap';
-      slot.range.disabled=subgroup;slot.range.value=String(dbToPosition(subgroup?0:p['send.levelDb']));
-      slot.read.textContent=subgroup?'0 dB · SUB':displayDb(p['send.levelDb'])+' dB';
+      slot.range.disabled=subgroup;slot.range.value=String(dbToPosition(subgroup?subLevel:p['send.levelDb']));
+      slot.read.textContent=subgroup?(subLevel===0?'0 dB · SUB':'SUB OFF'):displayDb(p['send.levelDb'])+' dB';
       slot.range.setAttribute('aria-label',item.label+' send level');slot.range.setAttribute('aria-valuetext',slot.read.textContent);
       slot.meter.setAttribute('aria-label',item.label+' уровень посыла');
       // Keep native select stable when the bank changes; hide inapplicable taps.
-      for(const opt of Array.from(slot.tap.children))opt.hidden=send.type==='matrixSend'&&['pre-eq','post-eq'].includes(opt.value);
-      slot.tap.disabled=subgroup;slot.tap.value=subgroup?'post-fader':p[slot.tapKey];slot.tap.setAttribute('aria-label',item.label+' tap');
-      slot.sub.hidden=send.type==='matrixSend';pressed(slot.sub,subgroup);pressed(slot.mute,p['send.muted']);slot.mute.setAttribute('aria-label',item.label+' send mute');slot.sub.setAttribute('aria-label',item.label+' subgroup');
+      for(const opt of Array.from(slot.tap.children))opt.hidden=send.type==='matrixSend'&&['pre-eq','post-eq','subgroup'].includes(opt.value);
+      slot.tap.disabled=subgroup;slot.tap.value=subgroup?'subgroup':p[slot.tapKey];slot.tap.setAttribute('aria-label',item.label+' tap');
+      slot.sub.hidden=send.type==='matrixSend';pressed(slot.sub,p['send.subgroupAssigned']);pressed(slot.mute,p['send.muted']);slot.mute.setAttribute('aria-label',item.label+' send mute');slot.sub.setAttribute('aria-label',item.label+' subgroup');
     });
   }
   store.subscribe(render);render(store.getState());

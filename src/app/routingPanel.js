@@ -1,5 +1,5 @@
 import { createRoutingPreview } from '../core/routing/preview.js';
-import { INPUT_BLOCKS, AUX_REMAP, INPUT_SIGNALS, AUX_SIGNALS, inputPorts, OUTPUT_TAPS, AUX_OUT_IDS, P16_IDS, DIGITAL_BLOCKS, DIGITAL_FAMILIES, XLR_BLOCKS, blockKeys, assignment, resolveChannelSource } from '../core/routing/model.js';
+import { INPUT_BLOCKS, AUX_REMAP, INPUT_SIGNALS, AUX_SIGNALS, inputPorts, OUTPUT_TAPS, AUX_OUT_IDS, P16_IDS, DIGITAL_BLOCKS, DIGITAL_FAMILIES, XLR_BLOCKS, blockKeys, assignment, resolveChannelSource, isSubgroupSend } from '../core/routing/model.js';
 import { CHANNELS, ANALOG_OUT_IDS, BUSES, SOURCES, pad } from '../core/registry/entities.js';
 
 const routeKinds=['input-block','aux-remap','channel-source','analog','aux','p16','xlr-block','digital-block'];
@@ -75,12 +75,12 @@ export function mountRoutingPanel(store){
   $('route-cancel').addEventListener('click',loadTarget);
   fill($('send-source'),SOURCES.map(c=>[c.id,c.label]),'in:01');
   fill($('send-bus'),BUSES.map(c=>[c.id,c.label]),'bus:01');
-  fill($('send-tap'),['pre-eq','post-eq','pre-fader','post-fader'],'pre-fader');
+  fill($('send-tap'),['pre-eq','post-eq','pre-fader','post-fader','subgroup'],'pre-fader');
   const sendId=()=>`send:${$('send-source').value}>${$('send-bus').value}`;
   function showSend(){
-    const p=store.getState().console.sends[sendId()].parameters;
+    const send=store.getState().console.sends[sendId()],p=send.parameters;
     $('send-level').value=String(p['send.levelDb']);
-    $('send-level').disabled=!!p['send.subgroupAssigned'];$('send-tap').disabled=!!p['send.subgroupAssigned'];$('send-tap').value=p['send.tap'];$('send-mute').checked=p['send.muted'];
+    $('send-level').disabled=isSubgroupSend(send);$('send-tap').disabled=isSubgroupSend(send);$('send-tap').value=isSubgroupSend(send)?'subgroup':p['send.tap'];$('send-mute').checked=p['send.muted'];
   }
   showSend();
   for(const id of ['send-source','send-bus'])$(id).addEventListener('change',showSend);
@@ -89,7 +89,7 @@ export function mountRoutingPanel(store){
     if(raw===''|| (level!=='-inf'&&(!Number.isFinite(level)||level< -90||level>10))){$('send-status').textContent='Уровень: -inf или −90…+10 дБ.';return;}
     const tap=$('send-tap').value,muted=$('send-mute').checked,targetId=sendId();
     // Level first: a rejected cycle cannot cause partial tap/mute changes.
-    for(const [parameterId,value] of (store.getState().console.sends[targetId].parameters['send.subgroupAssigned']?[['send.muted',muted]]:[['send.levelDb',level],['send.tap',tap],['send.muted',muted]])){
+    for(const [parameterId,value] of (isSubgroupSend(store.getState().console.sends[targetId])?[['send.muted',muted]]:[['send.levelDb',level],['send.tap',tap],['send.muted',muted]])){
       const res=store.dispatch({type:'parameter.set',actor:'user',targetId,parameterId,value});
       if(!res.ok){$('send-status').textContent=res.error.code+': '+res.error.message;showSend();return;}
     }

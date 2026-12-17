@@ -3,7 +3,7 @@ import { stageConfig } from '../dsp/channelDSP.js';
 import { surfaceChannelIds,surfaceMeterId } from '../../core/selectors/surface.js';
 import { SOURCE_MODES, sourcePortsFor } from '../sources/virtualSources.js';
 import { CHANNELS, PORTS, pad } from '../../core/registry/entities.js';
-import { resolveChannelSource, digitalSource, findRoutingCycle, inputPorts } from '../../core/routing/model.js';
+import { resolveChannelSource, digitalSource, findRoutingCycle, inputPorts, effectiveSendDb, effectiveSendTap } from '../../core/routing/model.js';
 import { selectEffectiveMute } from '../../core/selectors/bindings.js';
 import { dbToGain } from '../dsp/levels.js';
 import { TAP_IDS } from './testPath.js';
@@ -73,14 +73,14 @@ export function compileRoutingPlan(state,options=DEFAULT_ROUTING_OPTIONS){
   const sendMeters={};
   for(const s of Object.values(c.sends)){
     const p=s.parameters;
-    const subgroup=p['send.subgroupAssigned']===true;
+    const level=effectiveSendDb(s);
     const metered=surfaceMeters&&(s.sourceId===state.session.selectedChannelId||(s.type==='matrixSend'&&s.destinationId===state.session.selectedChannelId));
-    if(p['send.levelDb']==='-inf'&&!subgroup&&!metered)continue;
-    const source=s.sourceId,tap=subgroup?'post-fader':p['send.tap']??p['matrixSend.tap'];
+    if(level==='-inf'&&!metered)continue;
+    const source=s.sourceId,tap=effectiveSendTap(s);
     // Channel mute gates every send in this explicitly provisional teaching profile.
-    const gain=(subgroup?1:dbToGain(p['send.levelDb']))*(p['send.muted']?0:1)*(tap==='post-fader'?1:mute(source));
+    const gain=dbToGain(level)*(p['send.muted']?0:1)*(tap==='post-fader'?1:mute(source));
     const dest=raw(s.destinationId),sendNode=metered?'meter:'+s.id:dest;
-    if(metered){node(sendNode);sendMeters[s.id]=sendNode;if(p['send.levelDb']!=='-inf'||subgroup)link(sendNode,dest);}
+    if(metered){node(sendNode);sendMeters[s.id]=sendNode;if(level!=='-inf')link(sendNode,dest);}
     if(source==='main:LR'){
       // Defined teaching fold-down: coherent L=R remains unity, no hidden normalization.
       for(const side of ['L','R'])link(tap==='post-fader'?post(source,side):pre(source,side),sendNode,gain*.5);

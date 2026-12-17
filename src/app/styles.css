@@ -259,3 +259,16 @@ header p{font-size:12px}
 .surface-volume{grid-template-columns:58px minmax(100px,165px) 57px}
 .monitor-limiter{font-size:11px;color:#a6c3b9;background:#15231f;border:1px solid #3c544b;border-radius:4px;padding:5px 7px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .monitor-limiter[data-active=true]{color:#ffe0a0;background:#3a2e19;border-color:#967344}
+
+/* HOME: overview of the selected path, and destination-wide configuration. */
+.home-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:7px}
+.home-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;gap:4px;padding:8px 10px;min-height:53px;border:1px solid #42535b;border-radius:4px;background:#233038;color:#d9e7e5}
+.home-card strong{font-size:11px;color:#a6d9c8;letter-spacing:.04em}
+.home-card span{font-size:11px;color:#c3d0d5;overflow-wrap:anywhere}
+.home-card:disabled{opacity:.42}
+.destination-header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.destination-title{font-size:12px;color:#d2e1e2}
+.destination-status{font-size:11px;font-variant-numeric:tabular-nums;color:#a6d9c8}
+.destination-modes{display:flex;gap:6px;flex-wrap:wrap}
+.destination-modes .process-band{flex:1 1 90px}
+.destination-config[hidden],.process-grid[hidden],.process-source[hidden]{display:none}

@@ -79,7 +79,7 @@ export const PARAMETERS = Object.freeze([
   num('fx.feedbackR',['fx'],30,0,85,'%',1),
   num('fx.highCutHz',['fx'],6000,500,16000,'Hz',100),
   enumeration('matrixSend.tap',['matrixSend'],'post-fader',['pre-fader','post-fader']),
-  define('send.tap', ['send'], 'enum', 'pre-fader', { values: ['pre-eq', 'post-eq', 'pre-fader', 'post-fader'], requirementKeys: ['08:TAP-001', '08:TAP-002', '08:TAP-003', '08:TAP-004'] }),
+  define('send.tap', ['send'], 'enum', 'pre-fader', { values: ['pre-eq', 'post-eq', 'pre-fader', 'post-fader', 'subgroup'], requirementKeys: ['08:TAP-001', '08:TAP-002', '08:TAP-003', '08:TAP-004'] }),
 ]);
 const byId = new Map(PARAMETERS.map((p) => [p.parameterId, p]));
 export const findParameter = (id) => byId.get(id);

@@ -2,7 +2,7 @@ import { mountFxPanel } from './fxPanel.js';
 import { mountSendsPanel } from './sendsPanel.js';
 import { dbToPosition,positionToDb,FADER_MAX,displayDb } from './faderScale.js';
 import { selectParameter } from '../core/selectors/bindings.js';
-import { resolveChannelSource } from '../core/routing/model.js';
+import { resolveChannelSource, configuredSendMode } from '../core/routing/model.js';
 import { findParameter } from '../core/registry/parameters.js';
 import { bandCoefficients,responseDb,readBands } from '../audio/dsp/channelDSP.js';
 import { TAP_IDS } from '../audio/engine/testPath.js';
@@ -13,7 +13,7 @@ const types={'low-cut':'Low Cut','low-shelf':'Low Shelf','peak':'PEQ','veq':'VEQ
 export function mountChannelPanel(store){
   const $=id=>document.getElementById(id);
   const title=$('processing-selected'),inputLevel=$('processing-input-level'),inputBar=$('processing-input-bar');
-  const controls=[],tabs=[],pages={};let current='preamp',band=0,rate=48000,selected=null;
+  const controls=[],tabs=[],pages={};let current='home',band=0,rate=48000,selected=null;
   const state=()=>store.getState(),channel=s=>s.console.channels[s.session.selectedChannelId];
   const bind=(s,id,physical=false)=>{
     const target=physical?resolveChannelSource(s,s.session.selectedChannelId)?.sourceId:s.session.selectedChannelId;
@@ -66,7 +66,7 @@ export function mountChannelPanel(store){
     }
     controls.push({draw,ctl});host.append(wrap);return ctl;
   }
-  for(const [id,label,enabledParam] of [['preamp','PREAMP','channel.hpfEnabled'],['gate','GATE','gate.enabled'],['eq','EQ','eq.enabled'],['dynamics','COMP','dynamics.enabled'],['sends','SENDS',''],['main','MAIN','channel.monoAssign'],['fx','FX RACK','']]){
+  for(const [id,label,enabledParam] of [['home','HOME',''],['preamp','CONFIG','channel.hpfEnabled'],['gate','GATE','gate.enabled'],['dynamics','DYNAMICS','dynamics.enabled'],['eq','EQ','eq.enabled'],['sends','SENDS',''],['main','MAIN','channel.monoAssign'],['fx','FX RACK','']]){
     const button=el('button','process-tab',label);button.type='button';button.addEventListener('click',()=>{current=id;render(state());});
     $('processing-tabs').append(button);tabs.push({id,button,enabledParam});
     const page=el('div','process-page');page.hidden=id!==current;pages[id]=page;$('processing-pages').append(page);
@@ -77,7 +77,56 @@ export function mountChannelPanel(store){
   add(mainGrid,'Main LR','channel.mainAssign');add(mainGrid,'Main C/M','channel.monoAssign');add(mainGrid,'Mono Level','channel.monoLevelDb',{scale:'fader'});
   add(mainGrid,'Matrix Ø','channel.matrixPolarityInverted');
   pages.main.append(mainGrid);
+  const labels={'pre-eq':'Pre EQ','post-eq':'Post EQ','pre-fader':'Pre Fader','post-fader':'Post Fader',subgroup:'Subgroup'};
+  const homeGrid=el('div','home-overview'),homeCards={};
+  const go=id=>{current=id;render(state());};
+  for(const [id,label] of [['preamp','CONFIG'],['gate','GATE'],['dynamics','DYNAMICS'],['eq','EQ'],['sends','SENDS'],['main','MAIN']]){
+    const card=el('button','home-card'),heading=el('strong','',label),detail=el('span','');
+    card.type='button';card.append(heading,detail);card.addEventListener('click',()=>go(id));homeGrid.append(card);
+    homeCards[id]={card,heading,detail};
+  }
+  pages.home.append(homeGrid);
   const pre=pages.preamp;
+  const destinationBox=el('section','destination-config');
+  const destinationTitle=el('strong','destination-title','Bus Send Configuration'),destinationStatus=el('span','destination-status');
+  const destinationModes=el('div','destination-modes'),destinationHint=el('p','process-source'),destinationMessage=el('p','process-source');
+  destinationMessage.setAttribute('role','status');
+  let configurationTarget=null;
+  const modeButtons=Object.entries(labels).map(([value,label])=>{
+    const button=el('button','process-band',label);button.type='button';button.addEventListener('click',()=>{
+      const s=state(),id=s.session.selectedChannelId;
+      const result=store.dispatch({type:'destination.configureSends',actor:'user',targetId:id,value,expectedRevision:s.revision});
+      destinationMessage.textContent=result.ok?'Настройка применена; уровни и Mute сохранены.':result.error.message;
+    });destinationModes.append(button);return {value,button};
+  });
+  const titleRow=el('div','destination-header');titleRow.append(destinationTitle,destinationStatus);
+  destinationBox.append(titleRow,destinationModes,destinationHint,destinationMessage);pre.append(destinationBox);
+  function configSummary(s,ch){
+    const incoming=Object.values(s.console.sends).filter(send=>send.destinationId===ch.id);
+    const counts=new Map();
+    for(const send of incoming){const mode=configuredSendMode(send);counts.set(mode,(counts.get(mode)??0)+1);}
+    const mode=counts.size===1?[...counts.keys()][0]:null;
+    return {mode,text:mode?labels[mode]:[...counts].map(([key,n])=>labels[key]+' '+n).join(' · ')};
+  }
+  function drawHome(s,ch,src){
+    const p=ch.parameters,output=['bus','matrix'].includes(ch.type),config=output?configSummary(s,ch):null;
+    homeCards.preamp.detail.textContent=config?config.text:src?src.sourceId.replace('port:',''):'Настройки канала';
+    homeCards.gate.detail.textContent=ch.type==='input'?(p['gate.enabled']?'ON':'OFF'):'Недоступно';
+    homeCards.dynamics.detail.textContent=ch.type==='input'?(p['dynamics.enabled']?'ON':'OFF'):'Недоступно';
+    homeCards.gate.card.disabled=homeCards.dynamics.card.disabled=ch.type!=='input';
+    homeCards.eq.detail.textContent=p['eq.enabled']?'ON':'OFF';
+    homeCards.sends.heading.textContent=ch.type==='matrix'?'FEEDS':'SENDS';
+    homeCards.sends.detail.textContent=ch.type==='matrix'?'Bus / Main → Matrix':output||ch.type==='main'?'→ Matrix 1–6':'→ Mix Bus 1–16';
+    homeCards.main.detail.textContent=displayDb(p['channel.faderDb'])+' dB'+(p['channel.muted']?' · MUTE':'')+(p['channel.mainAssign']?' · LR':'');
+    destinationBox.hidden=!output;
+    if(output){
+      destinationTitle.textContent=ch.type==='bus'?'Bus Send Configuration':'Matrix Feed Configuration';
+      destinationStatus.textContent=config.text;
+      for(const {value,button} of modeButtons){button.hidden=ch.type==='matrix'&&!['pre-fader','post-fader'].includes(value);button.setAttribute('aria-pressed',String(config.mode===value));}
+      destinationHint.textContent=ch.type==='bus'?'Меняет tap всех входящих посылов. Отдельные tap регулируются в SENDS. Subgroup: активные посылы становятся назначениями unity; SUB включает/выключает канал. При выходе возвращаются сохранённые уровни.':'Меняет точку отбора всех входящих посылов Bus/Main. Уровни остаются независимыми.';
+      if(configurationTarget!==ch.id){destinationMessage.textContent='';configurationTarget=ch.id;}
+    }
+  }
   const preControls=el('div','process-grid');
   add(preControls,'HA Gain','headAmp.gainDb',{physical:true});add(preControls,'Trim','channel.trimDb');
   add(preControls,'Low Cut Hz','channel.hpfHz',{scale:'log'});
@@ -124,8 +173,10 @@ export function mountChannelPanel(store){
     if(selected!==ch.id){selected=ch.id;inputLevel.textContent='—';inputBar.value=-60;for(const m of [grGate,grComp]){m.meter.value=0;m.read.textContent='—';}}
     title.textContent=ch.label+(src?' · '+src.sourceId.replace('port:',''):'');
     source.textContent=ch.type==='input'?(bind(s,'headAmp.gainDb',true)?'Gain — физический виртуальный вход. Trim — только выбранный канал. 48V не подаёт реальное питание.':'Цифровой источник: доступен Trim, физический HA недоступен.'):'Предусилитель, Gate и Compressor доступны входным CH 1–32.';
-    if(ch.type!=='input'&&!['eq','sends','main','fx'].includes(current))current='eq';
-    for(const t of tabs){if(t.id==='sends')t.button.textContent=ch.type==='matrix'?'FEEDS':'SENDS';t.button.disabled=ch.type!=='input'&&!['eq','sends','main','fx'].includes(t.id);t.button.setAttribute('aria-pressed',String(t.id===current));t.button.dataset.on=String(!!p[t.enabledParam]);pages[t.id].hidden=t.id!==current;}
+    drawHome(s,ch,src);
+    preControls.hidden=ch.type!=='input';source.hidden=['bus','matrix'].includes(ch.type);
+    if(ch.type!=='input'&&['gate','dynamics'].includes(current))current='home';
+    for(const t of tabs){if(t.id==='sends')t.button.textContent=ch.type==='matrix'?'FEEDS':'SENDS';t.button.disabled=ch.type!=='input'&&['gate','dynamics'].includes(t.id);t.button.setAttribute('aria-pressed',String(t.id===current));t.button.dataset.on=String(!!p[t.enabledParam]);pages[t.id].hidden=t.id!==current;}
     const bandCount=readBands(p).length;if(band>=bandCount)band=bandCount-1;
     bandButtons.forEach((b,i)=>{b.hidden=i>=bandCount;b.setAttribute('aria-pressed',String(i===band));});
     for(const c of controls)c.draw(s);

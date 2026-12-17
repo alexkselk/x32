@@ -68,12 +68,21 @@ export function validAssignment(a,analog=true){
     a.sourceId==='monitor' ? ['L','R'].includes(a.component) : ['off','talkback'].includes(a.sourceId)&&a.component==='mono';
   return componentOk&&OUTPUT_TAPS.includes(a.tap)&&typeof a.delayEnabled==='boolean'&&Number.isFinite(a.delayMs)&&a.delayMs>=0&&a.delayMs<=500&&(analog||(!a.delayEnabled&&a.delayMs===0));
 }
-// A finite send reserves an edge even if muted, so unmuting never creates a cycle.
+// A subgroup configuration is distinct from individual membership. Old snapshots
+// with per-send SUB assignments also remain valid.
+export const isSubgroupSend = send => send?.type==='send' &&
+  (send.parameters['send.tap']==='subgroup'||send.parameters['send.subgroupAssigned']===true);
+export const effectiveSendDb = send => isSubgroupSend(send)
+  ? (send.parameters['send.subgroupAssigned'] ? 0 : '-inf') : send.parameters['send.levelDb'];
+export const effectiveSendTap = send => isSubgroupSend(send) ? 'post-fader'
+  : send.parameters['send.tap']??send.parameters['matrixSend.tap'];
+export const configuredSendMode = send => isSubgroupSend(send) ? 'subgroup' : effectiveSendTap(send);
+// An active send reserves an edge even if muted, so unmuting never creates a cycle.
 export function findRoutingCycle(state){
   const edges=new Map();
   const link=(a,b)=>{if(!edges.has(a))edges.set(a,[]);edges.get(a).push(b);};
   for(const [id,a] of Object.entries(state.console.routing.inputSources))if(channels.get(a.sourceId)?.type==='bus')link(a.sourceId,id);
-  for(const s of Object.values(state.console.sends))if(s.parameters['send.levelDb']!=='-inf'||s.parameters['send.subgroupAssigned'])link(s.sourceId,s.destinationId);
+  for(const s of Object.values(state.console.sends))if(effectiveSendDb(s)!=='-inf')link(s.sourceId,s.destinationId);
   // A slot's active algorithm reserves each wet path even if its side is muted.
   // Turning an effect on is itself cycle-checked; OFF has no wet path.
   for(const [id,route] of Object.entries(state.console.routing.fxInputRoutes)){
