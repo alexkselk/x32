@@ -12,7 +12,7 @@ class Element {
   async emit(event){for(const fn of this.handlers[event]??[])await fn({preventDefault(){}});}
 }
 test('APP-001: diagnostic module wiring uses actual store and displays command revisions',async()=>{
-  const selects=new Set(['source-mode','channel','left-bank','right-bank','control','test-port','listen-target','route-kind','route-target','route-source','route-tap','send-source','send-bus','send-tap']);
+  const selects=new Set(['source-mode','channel','control','test-port','listen-target','route-kind','route-target','route-source','route-tap','send-source','send-bus','send-tap']);
   const map=new Map();
   const document={
     getElementById(id){if(!map.has(id))map.set(id,new Element(selects.has(id)?'select':'div'));return map.get(id);},
@@ -30,8 +30,14 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     await map.get('command-form').emit('submit');
     assert.equal(map.get('revision').textContent,'1');
     assert.equal(map.get('left-strips').children[0].children[6].textContent,'-7 dB');
-    map.get('left-bank').value='inputs-17-32';
-    await map.get('left-bank').emit('change');
+    const leftBank=map.get('left-bank').children;
+    const rightBank=map.get('right-bank').children;
+    assert.equal(leftBank.length,4);assert.equal(rightBank.length,4);
+    assert.equal(leftBank[0].attributes['aria-pressed'],'true');
+    assert.equal(rightBank[0].attributes['aria-pressed'],'true');
+    await leftBank[1].emit('click');
+    assert.equal(leftBank[1].attributes['aria-pressed'],'true');
+    assert.equal(leftBank[0].attributes['aria-pressed'],'false');
     assert.equal(map.get('revision').textContent,'2');
     assert.equal(map.get('left-strips').children[0].children[0].textContent,'CH 17');
     assert.equal(map.get('events').children[0].children[1].textContent,'bank.select');
@@ -70,13 +76,13 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     masterSlider.value='570';await masterSlider.emit('input');assert.equal(master.children[6].textContent,'-10 dB');
     assert.equal(map.get('revision').textContent,'14');
     map.get('channel').value='bus:01';await map.get('channel').emit('change');
-    map.get('sof').checked=true;await map.get('sof').emit('change');
+    await map.get('sof').emit('click');assert.equal(map.get('sof').attributes['aria-pressed'],'true');
     slider.value='570';await slider.emit('input');assert.equal(first.children[6].textContent,'-10 dB');
     map.get('send-source').value='in:17';await map.get('send-source').emit('change');
     assert.equal(map.get('send-level').value,'-10');
     await first.children[3].emit('click');assert.equal(map.get('send-mute').checked,true);
     assert.equal(map.get('revision').textContent,'18');
-    await slider.emit('pointerdown');map.get('left-bank').value='inputs-1-16';await map.get('left-bank').emit('change');
+    await slider.emit('pointerdown');await leftBank[0].emit('click');
     const rev=map.get('revision').textContent;
     slider.value='790';await slider.emit('input');slider.value='570';await slider.emit('input');
     assert.equal(map.get('revision').textContent,rev); // stale gesture cannot change a newly bound send
@@ -100,7 +106,8 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     const fx=map.get('processing-pages').children[7];
     assert.equal(fx.children[0].children.length,8);
     await fx.children[4].children[0].emit('click'); // prepare FX example
-    assert.equal(map.get('left-bank').value,'aux-usb-fx');
+    assert.equal(leftBank[2].attributes['aria-pressed'],'true');
+    assert.equal(map.get('sof').attributes['aria-pressed'],'false');
     assert.match(fx.children[0].children[0].textContent,/Hall Reverb/);
     assert.equal(map.get('left-strips').children[8].children[6].textContent,'-8 dB');
     const lrL=fx.children[2].children[0].children[3],lrR=fx.children[2].children[1].children[3];
@@ -115,9 +122,17 @@ test('APP-001: diagnostic module wiring uses actual store and displays command r
     await map.get('processing-tabs').children[0].emit('click'); // HOME
     const channelLink=map.get('processing-pages').children[0].children[1].children[0];
     await channelLink.emit('click');assert.match(channelLink.textContent,/ON$/);
-    map.get('left-bank').value='inputs-1-16';await map.get('left-bank').emit('change');
+    await leftBank[0].emit('click');
     assert.match(map.get('left-strips').children[0].children[0].textContent,/· L$/);
     assert.match(map.get('left-strips').children[1].children[0].textContent,/· R$/);
+    const linkedLevel=map.get('left-strips').children[1].children[6].textContent;
+    await rightBank[2].emit('click');
+    assert.equal(rightBank[2].attributes['aria-pressed'],'true');
+    assert.equal(map.get('right-strips').children[0].children[0].textContent,'Bus 9');
+    assert.equal(map.get('left-strips').children[1].children[6].textContent,linkedLevel);
+    assert.equal(map.get('sof').disabled,false);
+    await map.get('sof').emit('click');assert.equal(map.get('sof').attributes['aria-pressed'],'true');
+    await map.get('sof').emit('click');assert.equal(map.get('sof').attributes['aria-pressed'],'false');
   } finally { if(old===undefined)delete globalThis.document;else globalThis.document=old; }
 });
 

@@ -11,7 +11,7 @@ const store = createConsoleStore();
 const $ = (id) => document.getElementById(id);
 const bankNames = {
   'inputs-1-16': 'CH 1–16', 'inputs-17-32': 'CH 17–32', 'aux-usb-fx': 'Aux / USB / FX',
-  'bus-masters': 'Bus masters', dca: 'DCA', 'buses-1-8': 'Bus 1–8',
+  'bus-masters': 'Bus Masters', dca: 'DCA', 'buses-1-8': 'Bus 1–8',
   'buses-9-16': 'Bus 9–16', 'matrix-main-c': 'Matrix / Main C',
 };
 const controlLabels = [
@@ -29,8 +29,6 @@ const options = (select, items) => {
   }
 };
 options($('channel'), CHANNELS.map(c=>[c.id,c.label]));
-options($('left-bank'), BANKS.left.map(id=>[id,bankNames[id]]));
-options($('right-bank'), BANKS.right.map(id=>[id,bankNames[id]]));
 options($('control'), controlLabels);
 let activeBinding = null;
 const status = (message, error = false) => {
@@ -38,6 +36,17 @@ const status = (message, error = false) => {
   $('status').dataset.error = String(error);
 };
 const dispatch = (type, fields) => store.dispatch({type,actor:'user',...fields});
+const bankButtons = {left:[],right:[]};
+for(const side of ['left','right']){
+  for(const layer of BANKS[side]){
+    const button=document.createElement('button');
+    button.type='button';button.className='surface-bank-button';
+    button.textContent=bankNames[layer];button.dataset.layer=layer;
+    button.setAttribute('aria-pressed','false');
+    button.addEventListener('click',()=>dispatch('bank.select',{side,layer}));
+    bankButtons[side].push({layer,button});$(side+'-bank').append(button);
+  }
+}
 function renderBinding(state) {
   activeBinding = getControlBinding(state, $('control').value);
   $('apply').disabled = !activeBinding;
@@ -62,9 +71,9 @@ function render(state,event) {
   $('dca-count').textContent=String(Object.keys(state.console.dcaGroups).length);
   $('fx-count').textContent=String(Object.keys(state.console.fx).length);
   $('channel').value=state.session.selectedChannelId;
-  $('left-bank').value=state.session.banks.left;
-  $('right-bank').value=state.session.banks.right;
-  $('sof').checked=state.session.sof.active;
+  for(const side of ['left','right'])for(const {layer,button} of bankButtons[side])
+    button.setAttribute('aria-pressed',String(state.session.banks[side]===layer));
+  $('sof').setAttribute('aria-pressed',String(state.session.sof.active));
   const mode=deriveSofMode(state);
   $('sof').disabled=!mode && !state.session.sof.active;
   $('sof-mode').textContent=state.session.sof.active
@@ -84,9 +93,7 @@ function render(state,event) {
   if(event) status(`${event.command.type ?? 'Команда'}: ${event.status}${event.errorCode?' — '+event.errorCode:''}`,event.status==='rejected');
 }
 $('channel').addEventListener('change',()=>dispatch('channel.select',{targetId:$('channel').value}));
-$('left-bank').addEventListener('change',()=>dispatch('bank.select',{side:'left',layer:$('left-bank').value}));
-$('right-bank').addEventListener('change',()=>dispatch('bank.select',{side:'right',layer:$('right-bank').value}));
-$('sof').addEventListener('change',()=>dispatch('sof.set',{active:$('sof').checked}));
+$('sof').addEventListener('click',()=>dispatch('sof.set',{active:!store.getState().session.sof.active}));
 $('control').addEventListener('change',()=>{
   const state=store.getState();renderBinding(state);
 });
