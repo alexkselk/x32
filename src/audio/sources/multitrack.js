@@ -1,74 +1,126 @@
 import { pad } from '../../core/registry/entities.js';
 
-const MAX_ARCHIVE=128*1024*1024,MAX_PCM=256*1024*1024,MAX_TRACKS=32;
-const MAX_SECONDS=60;
+const MAX_ARCHIVE=2*1024**3,MAX_TRACKS=32,MAX_DIRECTORY=16*1024**2,MAX_HEADER=16*1024**2;
+const MAX_SECONDS=60,MAX_PREFIX=64*1024**2;
 const wavName=name=>name.split('/').pop();
 const audioEntry=name=>/\.wav$/i.test(name)&&!/(^|\/)__MACOSX\//.test(name)&&!wavName(name).startsWith('._');
 const sortTracks=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'});
+const view=bytes=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+const fourCC=(bytes,offset=0)=>String.fromCharCode(...bytes.subarray(offset,offset+4));
+const putCC=(bytes,offset,value)=>{for(let i=0;i<4;i++)bytes[offset+i]=value.charCodeAt(i);};
+const readSlice=async(blob,start,end)=>new Uint8Array(await blob.slice(start,end).arrayBuffer());
 
-// Read the ZIP central directory, not arbitrary local-header sizes. No filesystem
-// extraction or upload; support ordinary stored and deflated WAV entries.
-export function zipWavEntries(bytes){
-  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-  const u16=i=>v.getUint16(i,true),u32=i=>v.getUint32(i,true);
+// Only the ZIP tail, central directory, and small local headers are read into
+// memory. Each WAV then gets its own bounded stream of compressed data.
+export async function zipWavEntries(blob){
+  if(blob.size>MAX_ARCHIVE)throw new Error('ZIP превышает 2 ГБ; выберите отдельные WAV или короткий фрагмент');
+  const tailStart=Math.max(0,blob.size-65557),tail=await readSlice(blob,tailStart,blob.size),tv=view(tail);
   let eocd=-1;
-  for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--)if(u32(i)===0x06054b50&&i+22+u16(i+20)===bytes.length){eocd=i;break;}
+  for(let i=tail.length-22;i>=0;i--)if(tv.getUint32(i,true)===0x06054b50&&i+22+tv.getUint16(i+20,true)===tail.length){eocd=i;break;}
   if(eocd<0)throw new Error('ZIP: не найдён каталог архива');
-  if(u16(eocd+4)||u16(eocd+6)||u16(eocd+8)!==u16(eocd+10))throw new Error('Многотомный ZIP не поддерживается');
-  const count=u16(eocd+10),end=u32(eocd+16)+u32(eocd+12);
-  let pos=u32(eocd+16),total=0;const entries=[];
-  if(count>4096||end>eocd)throw new Error('ZIP: некорректный каталог');
+  if(tv.getUint16(eocd+4,true)||tv.getUint16(eocd+6,true)||tv.getUint16(eocd+8,true)!==tv.getUint16(eocd+10,true))
+    throw new Error('Многотомный ZIP не поддерживается');
+  const count=tv.getUint16(eocd+10,true),dirSize=tv.getUint32(eocd+12,true),dirStart=tv.getUint32(eocd+16,true);
+  if(count>4096||dirSize>MAX_DIRECTORY||dirStart+dirSize>tailStart+eocd)throw new Error('ZIP: некорректный каталог или ZIP64');
+  const bytes=await readSlice(blob,dirStart,dirStart+dirSize),v=view(bytes);
+  const u16=i=>v.getUint16(i,true),u32=i=>v.getUint32(i,true);
+  let pos=0;const entries=[];
   for(let i=0;i<count;i++){
-    if(pos+46>end||u32(pos)!==0x02014b50)throw new Error('ZIP: повреждён каталог');
+    if(pos+46>bytes.length||u32(pos)!==0x02014b50)throw new Error('ZIP: повреждён каталог');
     const flags=u16(pos+8),method=u16(pos+10),compressed=u32(pos+20),size=u32(pos+24),nameLen=u16(pos+28),extra=u16(pos+30),comment=u16(pos+32),offset=u32(pos+42);
-    const next=pos+46+nameLen+extra+comment;if(next>end)throw new Error('ZIP: неверная запись');
+    const next=pos+46+nameLen+extra+comment;if(next>bytes.length)throw new Error('ZIP: неверная запись');
     const name=new TextDecoder().decode(bytes.subarray(pos+46,pos+46+nameLen));pos=next;
     if(!audioEntry(name))continue;
     if((flags&1)||![0,8].includes(method))throw new Error('ZIP: WAV зашифрован или неподдерживаемый метод сжатия');
-    if(offset+30>end||u32(offset)!==0x04034b50)throw new Error('ZIP: повреждён локальный заголовок');
-    const start=offset+30+u16(offset+26)+u16(offset+28);
-    if(start+compressed>eocd||!size||size>MAX_PCM||(method===0&&compressed!==size))throw new Error('ZIP: неверный размер дорожки');
-    total+=size;
-    if(total>MAX_PCM||entries.length>=MAX_TRACKS)throw new Error('Слишком большой мультитрек; выберите короткий Edited Excerpt');
-    entries.push({name:wavName(name),method,size,compressed:bytes.subarray(start,start+compressed)});
+    if(entries.length>=MAX_TRACKS||offset+30>dirStart||!size||size===0xffffffff||(method===0&&compressed!==size))
+      throw new Error('ZIP: слишком много дорожек или неверный размер');
+    const local=view(await readSlice(blob,offset,offset+30));
+    if(local.getUint32(0,true)!==0x04034b50||local.getUint16(8,true)!==method)throw new Error('ZIP: повреждён локальный заголовок');
+    const start=offset+30+local.getUint16(26,true)+local.getUint16(28,true);
+    if(start+compressed>dirStart)throw new Error('ZIP: неверное расположение WAV');
+    const part=blob.slice(start,start+compressed);
+    entries.push({name:wavName(name),size,stream(){
+      if(method===0)return part.stream();
+      if(typeof DecompressionStream!=='function')throw new Error('Этот браузер не распаковывает ZIP. Распакуйте архив и выберите WAV-файлы.');
+      try{return part.stream().pipeThrough(new DecompressionStream('deflate-raw'));}
+      catch{throw new Error('Этот браузер не поддерживает Deflate ZIP. Распакуйте архив и выберите WAV-файлы.');}
+    }});
   }
   if(!entries.length)throw new Error('В ZIP нет WAV-дорожек');
   return entries.sort(sortTracks);
 }
 
-async function unpack(entry){
-  if(entry.method===0)return entry.compressed.slice().buffer;
-  if(typeof DecompressionStream!=='function')throw new Error('Этот браузер не распаковывает ZIP. Распакуйте архив и выберите WAV-файлы.');
-  const stream=new Blob([entry.compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  const reader=stream.getReader(),out=new Uint8Array(entry.size);let offset=0;
-  try{
-    while(true){const {done,value}=await reader.read();if(done)break;
-      if(offset+value.length>out.length)throw new Error('ZIP: распакованный размер не совпадает');
-      out.set(value,offset);offset+=value.length;
+// Rebuild a self-contained PCM/float WAV with only the first requested frames.
+// No decoded full song and no large uncompressed ZIP arrays. RIFF metadata
+// (bext, JUNK, LIST, iXML, etc.) is skipped; fmt preserves extensible WAV data.
+export async function readWavPrefix(stream,sourceSize,seconds=MAX_SECONDS){
+  const reader=stream.getReader();let chunk=new Uint8Array(0),offset=0,position=0;
+  async function take(length,target=null){
+    if(length<0||position+length>sourceSize)throw new Error('WAV: повреждён размер блока');
+    let copied=0;
+    while(copied<length){
+      if(offset===chunk.length){const next=await reader.read();if(next.done)throw new Error('WAV: неожиданный конец файла');chunk=next.value;offset=0;continue;}
+      const n=Math.min(length-copied,chunk.length-offset);
+      if(target)target.set(chunk.subarray(offset,offset+n),copied);
+      copied+=n;offset+=n;position+=n;
     }
+  }
+  const bytes=async n=>{const out=new Uint8Array(n);await take(n,out);return out;};
+  try{
+    const riff=await bytes(12);
+    if(fourCC(riff)!=='RIFF'||fourCC(riff,8)!=='WAVE')throw new Error('Нужен обычный RIFF PCM WAV или WAV float');
+    const riffEnd=view(riff).getUint32(4,true)+8;
+    if(riffEnd>sourceSize||riffEnd<12)throw new Error('WAV: неверный RIFF размер');
+    let fmt=null,rate=0,align=0;
+    while(position+8<=riffEnd&&position<MAX_HEADER){
+      const header=await bytes(8),id=fourCC(header),size=view(header).getUint32(4,true),padded=size+(size%2);
+      if(position+padded>riffEnd)throw new Error('WAV: некорректный блок '+id);
+      if(id==='fmt '){
+        if(size<16||size>65536)throw new Error('WAV: неверный формат');
+        fmt=await bytes(size);if(size%2)await take(1);
+        const f=view(fmt),tag=f.getUint16(0,true),channels=f.getUint16(2,true),bits=f.getUint16(14,true);
+        rate=f.getUint32(4,true);align=f.getUint16(12,true);
+        const subtag=tag===0xfffe&&size>=40?f.getUint16(24,true):tag;
+        if(![1,3].includes(subtag)||![1,2].includes(channels)||rate<8000||rate>192000||
+          !(subtag===1?[8,16,24,32]:[32,64]).includes(bits)||align!==channels*bits/8)
+          throw new Error('WAV: поддерживаются моно/стерео PCM 8–32 bit и IEEE float');
+      }else if(id==='data'){
+        if(!fmt||!align||size%align)throw new Error('WAV: неверный PCM блок');
+        const cropped=Math.min(size,Math.floor(rate*seconds)*align),fmtPad=fmt.length%2,dataPad=cropped%2;
+        if(cropped<align||cropped>MAX_PREFIX)throw new Error('WAV: слишком большая или пустая аудиодорожка');
+        const dataOffset=12+8+fmt.length+fmtPad+8,out=new Uint8Array(dataOffset+cropped+dataPad),v=view(out);
+        putCC(out,0,'RIFF');v.setUint32(4,out.length-8,true);putCC(out,8,'WAVE');
+        putCC(out,12,'fmt ');v.setUint32(16,fmt.length,true);out.set(fmt,20);
+        putCC(out,dataOffset-8,'data');v.setUint32(dataOffset-4,cropped,true);
+        await take(cropped,out.subarray(dataOffset,dataOffset+cropped));
+        return out.buffer;
+      }else{
+        if(position+padded>MAX_HEADER)throw new Error('WAV: слишком большой служебный заголовок');
+        await take(padded);
+      }
+    }
+    throw new Error('WAV: не найден PCM блок');
   }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
-  if(offset!==out.length)throw new Error('ZIP: распакованный размер не совпадает');
-  return out.buffer;
 }
-export async function readMultitrack(files,{createDecoder}={}){
+export async function readMultitrack(files,{createDecoder,onProgress=()=>{}}={}){
   files=Array.from(files??[]);
   if(!files.length)throw new Error('Выберите ZIP или все WAV-дорожки');
   let entries;
   const isZip=files.length===1&&/\.zip$/i.test(files[0].name);
   if(isZip){
-    if(files[0].size>MAX_ARCHIVE)throw new Error('Выберите короткий Edited Excerpt, не полную запись');
-    entries=zipWavEntries(new Uint8Array(await files[0].arrayBuffer())).map(e=>({name:e.name,read:()=>unpack(e)}));
+    entries=await zipWavEntries(files[0]);
   }else{
-    if(files.length>MAX_TRACKS||files.some(f=>!audioEntry(f.name))||files.reduce((n,f)=>n+f.size,0)>MAX_PCM)
-      throw new Error('Выберите ZIP или до 32 WAV-файлов (не более 256 МБ)');
-    entries=files.map(f=>({name:f.name,read:()=>f.arrayBuffer()})).sort(sortTracks);
+    if(files.length>MAX_TRACKS||files.some(f=>!audioEntry(f.name)))
+      throw new Error('Выберите ZIP или до 32 WAV-файлов');
+    entries=files.map(f=>({name:f.name,size:f.size,stream:()=>f.stream()})).sort(sortTracks);
   }
   const Offline=globalThis.OfflineAudioContext??globalThis.webkitOfflineAudioContext;
   const decoder=createDecoder?createDecoder():Offline?new Offline(1,1,44100):null;
   if(!decoder)throw new Error('Web Audio: декодирование WAV недоступно');
   const tracks=[];let minLength=Infinity,maxLength=0,rate=null;
-  for(const entry of entries){
-    const audio=await decoder.decodeAudioData(await entry.read());
+  for(const [i,entry] of entries.entries()){
+    onProgress({index:i+1,total:entries.length,name:entry.name});
+    const audio=await decoder.decodeAudioData(await readWavPrefix(entry.stream(),entry.size));
     if(![1,2].includes(audio.numberOfChannels)||!audio.length||!Number.isFinite(audio.sampleRate))throw new Error('Неподдерживаемый WAV: '+entry.name);
     rate??=audio.sampleRate;
     if(audio.sampleRate!==rate)throw new Error('Дорожки не удалось привести к общей частоте');

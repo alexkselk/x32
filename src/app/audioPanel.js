@@ -41,7 +41,7 @@ export function mountAudioPanel(store,surface,processing,{engine=createRoutingAu
     const files=Array.from(jazzFile.files);jazzFile.value='';loadingMultitrack=true;
     jazzStatus.textContent='Читаю и проверяю синхронные дорожки…';refresh();
     try{
-      const bank=await readMultitrack(files);
+      const bank=await readMultitrack(files,{onProgress:({index,total,name})=>{jazzStatus.textContent='Читаю дорожку '+index+'/'+total+': '+name;}});
       if(!engine.installMultitrack(bank))throw new Error('Не удалось подключить мультитрек');
       $('source-mode').value='jazz';
       jazzStatus.textContent=bank.fileCount+' WAV · '+bank.tracks.length+' входов · петля '+bank.loopSeconds.toFixed(1)+' с. Нажмите ▶ All The Gin Is Gone. Микс не изменён.';

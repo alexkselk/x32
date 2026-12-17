@@ -6,7 +6,7 @@ import {compileRoutingPlan} from '../../src/audio/engine/routingPlan.js';
 import {createRoutingGraph} from '../../src/audio/engine/routingGraph.js';
 import {runSoundcheckOfflineChecks} from '../../src/audio/engine/soundcheckOffline.js';
 import {validateState,createConsoleStore} from '../../src/core/state/index.js';
-import {readMultitrack} from '../../src/audio/sources/multitrack.js';
+import {readMultitrack,readWavPrefix} from '../../src/audio/sources/multitrack.js';
 import {deflateRawSync} from 'node:zlib';
 import {measureSamples} from '../../src/audio/dsp/levels.js';
 
@@ -81,12 +81,19 @@ test('VS-006: unsupported source mode throws; offline checks report unavailable 
   assert.deepEqual(await runSoundcheckOfflineChecks(null),{available:false,results:[]});
 });
 
-// A tiny ZIP with deflated stand-ins for WAVs; the browser decoder is mocked.
+// A tiny ZIP containing valid 24-bit PCM WAVs; browser decoder contract mock.
+function makeWave(ch,seconds=1,rate=8000){
+  const frames=seconds*rate,bytes=frames*ch*3,raw=Buffer.alloc(44+bytes+(bytes%2));
+  raw.write('RIFF',0);raw.writeUInt32LE(raw.length-8,4);raw.write('WAVEfmt ',8);
+  raw.writeUInt32LE(16,16);raw.writeUInt16LE(1,20);raw.writeUInt16LE(ch,22);raw.writeUInt32LE(rate,24);
+  raw.writeUInt32LE(rate*ch*3,28);raw.writeUInt16LE(ch*3,32);raw.writeUInt16LE(24,34);raw.write('data',36);raw.writeUInt32LE(bytes,40);
+  return raw;
+}
 // Real recording files are intentionally not bundled in the repo.
 function makeZip(files){
   const blocks=[],catalog=[];let offset=0;
   for(const [name,value] of files){
-    const filename=Buffer.from(name),raw=Buffer.from([value]),data=deflateRawSync(raw);
+    const filename=Buffer.from(name),raw=makeWave(value),data=deflateRawSync(raw);
     const local=Buffer.alloc(30);local.writeUInt32LE(0x04034b50);local.writeUInt16LE(20,4);local.writeUInt16LE(8,8);local.writeUInt32LE(data.length,18);local.writeUInt32LE(raw.length,22);local.writeUInt16LE(filename.length,26);
     const central=Buffer.alloc(46);central.writeUInt32LE(0x02014b50);central.writeUInt16LE(20,6);central.writeUInt16LE(8,10);central.writeUInt32LE(data.length,20);central.writeUInt32LE(raw.length,24);central.writeUInt16LE(filename.length,28);central.writeUInt32LE(offset,42);
     blocks.push(local,filename,data);catalog.push(central,filename);offset+=local.length+filename.length+data.length;
@@ -100,8 +107,13 @@ test('VS-007: local archive sort/label, independent stereo sides, common loop & 
     const channels=Array.from({length:ch},(_,i)=>new Float32Array(length).fill(amp*(i+1)));
     return {numberOfChannels:ch,length,sampleRate:rate,duration:length/rate,getChannelData:i=>channels[i]};
   }
-  const decoder={decodeAudioData:async bytes=>{const value=new Uint8Array(bytes)[0];return buffer(value,8000,8000,.1*value);},createBuffer:buffer};
-  const bank=await readMultitrack([{name:'excerpt.zip',size:zip.length,arrayBuffer:async()=>zip.buffer.slice(zip.byteOffset,zip.byteOffset+zip.byteLength)}],{createDecoder:()=>decoder});
+  const decoder={decodeAudioData:async bytes=>{
+    const v=new DataView(bytes),ch=v.getUint16(22,true),rate=v.getUint32(24,true),frames=v.getUint32(40,true)/(ch*3);
+    return buffer(ch,frames,rate,.1*ch);
+  },createBuffer:buffer};
+  const archive=new Blob([zip]);archive.name='excerpt.zip';
+  archive.arrayBuffer=async()=>{throw new Error('Must never load the entire archive');};
+  const bank=await readMultitrack([archive],{createDecoder:()=>decoder});
   assert.deepEqual(bank.tracks.map(t=>t.label),['Kick','Piano L','Piano R']);
   assert.equal(bank.loopSeconds,1);assert.equal(bank.fileCount,2);
   assert.ok(bank.tracks.every(t=>t.buffer.getChannelData(0)[0]===0&&t.buffer.getChannelData(0).at(-1)===0));
@@ -114,4 +126,16 @@ test('VS-007: local archive sort/label, independent stereo sides, common loop & 
   ctx.currentTime=1.5;state.session.selectedChannelId='in:03';graph.apply(plan(),.5);
   const b=ctx.nodes.filter(n=>n.kind==='buffer').slice(3);
   assert.equal(b.length,3);assert.ok(b.every(n=>n.starts[0][1]===.5));graph.dispose();
+});
+
+test('VS-008: read only first minute of long 24-bit WAV; cancel stream after prefix, valid RIFF sizes',async()=>{
+  const raw=makeWave(2,75),step=8192;let sent=0,cancelled=false;
+  const stream=new ReadableStream({pull(controller){
+    if(sent>=raw.length){controller.close();return;}
+    const end=Math.min(raw.length,sent+step);controller.enqueue(raw.subarray(sent,end));sent=end;
+  },cancel(){cancelled=true;}});
+  const cropped=await readWavPrefix(stream,raw.length),v=new DataView(cropped);
+  assert.equal(v.getUint32(4,true),cropped.byteLength-8);
+  assert.equal(v.getUint32(40,true),60*8000*2*3);
+  assert.ok(sent<raw.length);assert.equal(cancelled,true);
 });
